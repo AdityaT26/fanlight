@@ -29,6 +29,21 @@ CACHE_BYTES = 96_000_000
 ALLOW_PRIVATE_HOSTS = False
 
 
+def sniff(body: bytes) -> str | None:
+    """Image type from the first bytes, for servers that send the wrong content type."""
+    if body.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if body.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if body[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if body[:4] == b"RIFF" and body[8:12] == b"WEBP":
+        return "image/webp"
+    if body[4:8] == b"ftyp" and body[8:12] in (b"avif", b"avis"):
+        return "image/avif"
+    return None
+
+
 class ImageError(Exception):
     """The image could not be fetched or is not an image."""
 
@@ -92,9 +107,9 @@ class ImageProxy:
             with self.client.stream("GET", url) as response:
                 if response.status_code >= 400:
                     raise ImageError(f"HTTP {response.status_code}")
-                kind = response.headers.get("content-type", "").split(";")[0].strip().lower()
-                if not kind.startswith("image/") or kind == "image/svg+xml":
-                    raise ImageError(f"not an image ({kind or 'no type'})")
+                declared = response.headers.get("content-type", "").split(";")[0].strip().lower()
+                if declared == "image/svg+xml" or declared.startswith(("text/", "application/json")):
+                    raise ImageError(f"not an image ({declared})")
                 chunks, size = [], 0
                 for chunk in response.iter_bytes():
                     size += len(chunk)
@@ -104,8 +119,9 @@ class ImageProxy:
         except httpx.HTTPError as exc:
             raise ImageError(f"{type(exc).__name__}") from exc
         body = b"".join(chunks)
-        if not body:
-            raise ImageError("empty image")
+        kind = sniff(body)  # trust the bytes over the header, which is sometimes wrong
+        if kind is None:
+            raise ImageError(f"not an image ({declared or 'no type'})")
         return body, kind
 
     def close(self) -> None:

@@ -206,13 +206,17 @@ def test_image_proxy_fetches_caches_and_refuses_non_images(monkeypatch):
     with FeedServer() as server:
         server.routes["/a.png"] = (200, PNG, None, "image/png")
         server.routes["/page"] = (200, b"<html></html>", None, "text/html")
+        server.routes["/mislabelled"] = (200, PNG, None, "application/octet-stream, image/webp")
+        server.routes["/junk"] = (200, b"not an image at all", None, "image/jpeg")
         proxy = images.ImageProxy(httpx.Client(timeout=5))
         body, kind = proxy.get(f"{server.url}/a.png")
         assert body == PNG and kind == "image/png"
         proxy.get(f"{server.url}/a.png")
         assert server.hits["/a.png"] == 1  # second read came from the cache
-        with pytest.raises(images.ImageError):
-            proxy.get(f"{server.url}/page")
+        assert proxy.get(f"{server.url}/mislabelled")[1] == "image/png"  # the bytes win over the header
+        for path in ("/page", "/junk"):
+            with pytest.raises(images.ImageError):
+                proxy.get(f"{server.url}{path}")
         with pytest.raises(images.ImageError):
             proxy.get(f"{server.url}/missing")
         proxy.close()
