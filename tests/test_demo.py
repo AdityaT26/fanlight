@@ -280,3 +280,22 @@ def test_deck_spaces_discovery_slots_across_the_session(engine):
         found.append(top["discovery"])
         engine.record(reader_id, [(top["id"], "view")])
     assert 2 <= sum(found) <= 3  # about one card in ten, not one per request
+
+
+def test_deck_endpoint_logs_swipes_and_ranks_in_one_call(engine):
+    client = TestClient(create_app(engine))
+    sports = key_of(engine.index, "Sports")
+    reader_id = client.post("/api/readers", json={"categories": [sports]}).json()["id"]
+    first = client.post(f"/api/readers/{reader_id}/deck", json={}).json()
+    assert len(first["items"]) == 8
+    assert (
+        first["config"]["hide_seen"]
+        and first["config"]["require_image"]
+        and first["config"]["diversity"] == 0.6
+    )
+    top = first["items"][0]["id"]
+    swipe = [{"article_id": top, "action": "view"}, {"article_id": top, "action": "like"}]
+    second = client.post(f"/api/readers/{reader_id}/deck", json={"events": swipe, "k": 5}).json()
+    assert len(second["items"]) == 5 and top not in [item["id"] for item in second["items"]]
+    assert second["reader"]["activity"]["like"] == 1
+    assert client.post(f"/api/readers/{reader_id}/deck", json={"k": 99}).status_code == 422

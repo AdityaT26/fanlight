@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/tests-112%20passing-D9B46A" alt="112 tests passing">
+  <img src="https://img.shields.io/badge/tests-115%20passing-D9B46A" alt="115 tests passing">
   <img src="https://img.shields.io/badge/licence-MIT-D9B46A" alt="MIT licence">
   <img src="https://img.shields.io/badge/python-3.10%2B-6B4B94" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/API-FastAPI-6B4B94" alt="FastAPI">
@@ -280,7 +280,7 @@ fanlight/
   api.py, cli.py  FastAPI app and command line
   web/static/     the web app and the swipe demo: plain HTML, CSS and JavaScript, fonts self-hosted
 deploy/           Hugging Face Space
-tests/            112 tests: live feeds against a local feed server, browser tests at desktop and phone sizes
+tests/            115 tests: live feeds against a local feed server, browser tests at desktop and phone sizes
 ```
 
 ## Development

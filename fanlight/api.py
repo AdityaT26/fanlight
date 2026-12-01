@@ -43,6 +43,16 @@ class EventsIn(BaseModel):
     events: list[EventIn] = Field(min_length=1, max_length=200)
 
 
+class DeckIn(BaseModel):
+    events: list[EventIn] = Field(default_factory=list, max_length=200)
+    k: int = Field(default=8, ge=1, le=30)
+
+
+#: The swipe deck shows one story at a time, so it needs more variety than a
+#: 20-story page (the default 0.25), or a couple of likes lock it onto one topic.
+DECK_OVERRIDES = {"hide_seen": True, "require_image": True, "diversity": 0.6}
+
+
 def create_app(engine: Engine) -> FastAPI:
     app = FastAPI(
         title="Fanlight",
@@ -143,6 +153,14 @@ def create_app(engine: Engine) -> FastAPI:
     def record(reader_id: str, body: EventsIn) -> dict[str, int]:
         stored = engine.record(reader_id, [(e.article_id, e.action) for e in body.events])
         return {"stored": stored}
+
+    @app.post("/api/readers/{reader_id}/deck")
+    def deck(reader_id: str, body: DeckIn) -> dict[str, Any]:
+        """Log the swipes and return the next cards in one round trip: unseen stories
+        with images, ranked with the swipes already counted."""
+        if body.events:
+            engine.record(reader_id, [(e.article_id, e.action) for e in body.events])
+        return engine.feed(reader_id, k=body.k, overrides=DECK_OVERRIDES)
 
     @app.delete("/api/readers/{reader_id}/events")
     def undo(reader_id: str, body: Annotated[EventIn, Body()]) -> dict[str, int]:

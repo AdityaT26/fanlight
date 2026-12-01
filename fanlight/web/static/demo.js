@@ -5,11 +5,11 @@
 
 const DEMO_FLAG = "fanlight:demo";
 const BATCH = 8; // stories per ranking request
-// One story at a time needs more variety than a 20-story page (the app's default is 0.25),
-// or a couple of likes lock the deck onto one topic.
-const DECK_VARIETY = 0.6;
-const PRELOAD = 4; // images fetched ahead of time
-const HEAD_WAIT_MS = 1500; // how long the top-ranked story may keep the deck waiting for its image
+const PRELOAD = 6; // images fetched ahead of time
+// After a swipe the deck waits this long for the ranking that includes it. If it
+// is slower (a far-away server), the next card comes from the previous ranking,
+// whose images are already loaded, and the new ranking takes over from the card after.
+const FRESH_WAIT_MS = 600;
 const LANGUAGE_NAMES = { english: "English", hindi: "हिन्दी" };
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -210,19 +210,23 @@ function loadImage(item) {
 
 const candidates = () => S.ranking.filter((it) => !S.shown.has(it.id) && !S.broken.has(it.id) && it.image_url);
 
-async function refill() {
+/* Log swipes (if any) and get the next cards, ranked with those swipes counted:
+   one round trip. Rankings that come back out of order are dropped. */
+async function refill(events = []) {
   const seq = ++S.seq;
-  const data = await api(
-    `/api/readers/${encodeURIComponent(S.readerId)}/feed?k=${BATCH}&hide_seen=true&require_image=true&diversity=${DECK_VARIETY}`,
-  );
+  const data = await api(`/api/readers/${encodeURIComponent(S.readerId)}/deck`, {
+    method: "POST",
+    body: { events, k: BATCH },
+  });
   if (seq !== S.seq) return; // a newer ranking is already on its way
   S.ranking = data.items;
   renderLearning(data.reader);
   candidates().slice(0, PRELOAD).forEach(loadImage);
 }
 
-/* The next card is the highest-ranked new story whose image is ready. The top
-   story gets a short grace period; after that a ready runner-up goes first. */
+/* The next card: the highest-ranked new story whose image is ready, looking at
+   the top three first. If none of those is ready yet, give the top story a
+   moment, then take any ready story further down rather than keep the reader waiting. */
 async function nextItem() {
   for (let round = 0; round < 4; round++) {
     let list = candidates();
@@ -231,13 +235,14 @@ async function nextItem() {
       list = candidates();
       if (!list.length) return null;
     }
+    const ready = list.slice(0, 3).find((it) => S.loaded.has(it.id));
+    if (ready) return ready;
     const head = list[0];
-    if (S.loaded.has(head.id)) return head;
-    const ready = await Promise.race([loadImage(head).then(() => true, () => false), sleep(HEAD_WAIT_MS).then(() => null)]);
-    if (ready) return head;
-    const runnerUp = candidates().find((it) => S.loaded.has(it.id));
-    if (runnerUp) return runnerUp;
-    if (ready === null && (await loadImage(head).then(() => true, () => false))) return head;
+    const loaded = await Promise.race([loadImage(head).then(() => true, () => false), sleep(800).then(() => null)]);
+    if (loaded) return head;
+    const any = candidates().find((it) => S.loaded.has(it.id));
+    if (any) return any;
+    if (loaded === null && (await loadImage(head).then(() => true, () => false))) return head;
   }
   return null;
 }
@@ -386,15 +391,13 @@ async function commit(action, from = { dx: 0, dy: 0 }) {
 
   const events = [{ article_id: item.id, action: "view" }];
   if (EVENTS[action]) events.push({ article_id: item.id, action: EVENTS[action] });
-  try {
-    await api(`/api/readers/${encodeURIComponent(S.readerId)}/events`, { method: "POST", body: { events } });
-    await refill();
-  } catch (error) {
+  const fresh = refill(events).catch(async (error) => {
     setStatus(`Lost the connection (${error.message}). Retrying…`);
     await sleep(1200);
-    try { await refill(); } catch { /* fall back to the last ranking */ }
-  }
-  await gone;
+    return refill(events).catch(() => {}); // fall back to the last ranking
+  });
+  // Wait for the card to fly off, and for the new ranking if it comes quickly.
+  await Promise.all([gone, Promise.race([fresh, sleep(FRESH_WAIT_MS)])]);
   S.busy = false;
   await advance();
 }
@@ -419,6 +422,7 @@ async function undo() {
   try { await refill(); } catch { /* keep the old ranking */ }
   S.busy = false;
 }
+
 
 function renderTally() {
   const { like, pass, skip } = S.tally;
