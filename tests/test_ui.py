@@ -211,7 +211,23 @@ def test_demo_mode_on_a_phone(browser, server):
 
     page.locator("#deck .card").click()  # a tap opens the story
     page.wait_for_selector("#sheet:not([hidden]) .bar")
-    page.click("#sheet-close")
+    page.wait_for_timeout(350)
+    cdp = context.new_cdp_session(page)
+
+    def pull(distance: float, steps: int, pause_ms: int) -> None:
+        y0 = page.locator("#sheet").bounding_box()["y"] + 150
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": 200, "y": y0}]})
+        for i in range(1, steps + 1):
+            point = {"x": 200, "y": y0 + distance * i / steps}
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [point]})
+            page.wait_for_timeout(pause_ms)
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+
+    pull(50, 5, 40)  # a short, slow pull springs back
+    page.wait_for_timeout(450)
+    assert page.locator("#sheet").is_visible()
+    pull(300, 10, 20)  # pulling down from the top closes the story
+    page.wait_for_selector("#sheet", state="hidden")
     page.click("#undo")
     page.wait_for_function("t => document.querySelector('#deck .card-title').textContent === t", arg=seen[-1])
 

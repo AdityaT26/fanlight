@@ -479,15 +479,113 @@ function openSheet(item) {
     ),
   );
   $("#sheet-body").replaceChildren(body);
-  $("#sheet").hidden = false;
+  const sheet = $("#sheet");
+  sheet.classList.remove("closing", "settling", "dragging");
+  sheet.style.transform = "";
+  sheet.scrollTop = 0;
+  sheet.hidden = false;
+  $("#sheet-scrim").style.opacity = "";
   $("#sheet-scrim").hidden = false;
-  $("#sheet-close").focus();
+  $("#sheet-close").focus({ preventScroll: true });
 }
 
-function closeSheet() {
-  $("#sheet").hidden = true;
-  $("#sheet-scrim").hidden = true;
-  $("#deck .card")?.focus();
+/* Slide the sheet away. `from` is where a drag left it (px), `speed` its
+   downward velocity (px/ms), so a flick finishes as fast as it was thrown. */
+function closeSheet(from = 0, speed = 0) {
+  const sheet = $("#sheet");
+  if (sheet.hidden || sheet.classList.contains("closing")) return;
+  const scrim = $("#sheet-scrim");
+  const distance = Math.max(sheet.offsetHeight - from, 0);
+  const ms = reduceMotion ? 1 : Math.round(Math.min(Math.max(distance / Math.max(speed, 1.6), 140), 280));
+  sheet.style.setProperty("--close-ms", `${ms}ms`);
+  sheet.classList.remove("dragging", "settling");
+  sheet.classList.add("closing");
+  scrim.classList.remove("dragging");
+  requestAnimationFrame(() => {
+    sheet.style.transform = `translateY(${sheet.offsetHeight + 40}px)`;
+    scrim.style.opacity = "0";
+  });
+  setTimeout(() => {
+    sheet.hidden = true;
+    scrim.hidden = true;
+    sheet.classList.remove("closing");
+    sheet.style.transform = "";
+    scrim.style.opacity = "";
+    $("#deck .card")?.focus({ preventScroll: true });
+  }, ms + 20);
+}
+
+/* Pull down to close. The pull starts whenever the finger moves down while the
+   sheet is scrolled to the top, also partway through a scroll that has just
+   reached the top, so it feels like scrolling past the top. Released far
+   enough, or flicked, it closes; otherwise it springs back. */
+const PULL = { distance: 0.22, minDistance: 90, flick: 0.5, flickDistance: 24 };
+
+function bindSheetPull() {
+  const sheet = $("#sheet");
+  const scrim = $("#sheet-scrim");
+  let touch = null;
+
+  const offsetFor = (pulled) => {
+    // 1:1 under the finger, easing off a little past a third of the sheet so it feels weighted.
+    const knee = sheet.offsetHeight * 0.35;
+    return pulled <= knee ? pulled : knee + (pulled - knee) * 0.75;
+  };
+
+  sheet.addEventListener("touchstart", (event) => {
+    if (event.touches.length !== 1 || sheet.classList.contains("closing")) { touch = null; return; }
+    const y = event.touches[0].clientY;
+    touch = { origin: null, lastY: y, lastT: performance.now(), velocity: 0, offset: 0 };
+  }, { passive: true });
+
+  sheet.addEventListener("touchmove", (event) => {
+    if (!touch || event.touches.length !== 1) return;
+    const y = event.touches[0].clientY;
+    const now = performance.now();
+    const dt = Math.max(now - touch.lastT, 1);
+    const step = y - touch.lastY;
+    if (touch.origin === null) {
+      // Not pulling yet: only start when moving down with the content at the top.
+      if (step > 0 && sheet.scrollTop <= 0) {
+        touch.origin = y - Math.max(step, 0);
+        sheet.classList.remove("settling");
+        sheet.classList.add("dragging");
+        scrim.classList.add("dragging");
+      } else {
+        touch.lastY = y; touch.lastT = now;
+        return;
+      }
+    }
+    event.preventDefault(); // the sheet moves instead of the content
+    touch.velocity = 0.7 * (step / dt) + 0.3 * touch.velocity;
+    touch.lastY = y; touch.lastT = now;
+    touch.offset = offsetFor(Math.max(y - touch.origin, 0));
+    sheet.style.transform = `translateY(${touch.offset}px)`;
+    scrim.style.opacity = String(1 - Math.min(touch.offset / sheet.offsetHeight, 1) * 0.85);
+  }, { passive: false });
+
+  const release = () => {
+    if (!touch) return;
+    const { origin, offset } = touch;
+    // A finger that stopped before lifting has no flick left in it.
+    const velocity = performance.now() - touch.lastT > 80 ? 0 : touch.velocity;
+    touch = null;
+    if (origin === null) return;
+    sheet.classList.remove("dragging");
+    scrim.classList.remove("dragging");
+    const far = offset > Math.max(PULL.minDistance, sheet.offsetHeight * PULL.distance);
+    const flicked = velocity > PULL.flick && offset > PULL.flickDistance;
+    if (far || flicked) {
+      closeSheet(offset, velocity);
+    } else {
+      sheet.classList.add("settling");
+      sheet.style.transform = "translateY(0px)";
+      scrim.style.opacity = "";
+      setTimeout(() => sheet.classList.remove("settling"), 340);
+    }
+  };
+  sheet.addEventListener("touchend", release);
+  sheet.addEventListener("touchcancel", release);
 }
 
 /* ------------------------------------------------------------------ */
@@ -551,8 +649,9 @@ function wire() {
   $("#restart").addEventListener("click", restart);
   $("#exit-demo").addEventListener("click", exitDemo);
   $("#exit-welcome").addEventListener("click", exitDemo);
-  $("#sheet-close").addEventListener("click", closeSheet);
-  $("#sheet-scrim").addEventListener("click", closeSheet);
+  $("#sheet-close").addEventListener("click", () => closeSheet());
+  $("#sheet-scrim").addEventListener("click", () => closeSheet());
+  bindSheetPull();
   document.addEventListener("click", (event) => {
     if (!$("#menu").hidden && !event.target.closest("#menu, #menu-button")) toggleMenu(false);
   });

@@ -10,6 +10,22 @@
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="preload" href="/static/fonts/limelight-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/fonts/jost-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <script>
+    /* iOS 26 Safari draws its toolbar over the bottom of the page; leave room for it. */
+    (function () {
+      var ua = navigator.userAgent;
+      var ios = /iP(hone|od|ad)/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      var standalone = navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
+      var safari = /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA|Instagram|FBAN|FBAV/.test(ua);
+      var version = parseInt((ua.match(/Version\/(\d+)/) || [])[1] || "0", 10);
+      if ((ios && safari && !standalone && version >= 26) || /[?&]toolbar=floating/.test(location.search)) {
+        document.documentElement.classList.add("floating-toolbar");
+      }
+    })();
+  </script>
   <link rel="stylesheet" href="/static/demo.css">
   <script src="/static/demo.js" defer></script>
 </head>
@@ -30,7 +46,9 @@
         <div class="chips" id="topics" aria-busy="true"></div>
       </fieldset>
       <p class="form-note" id="setup-note" role="status"></p>
-      <button class="primary" type="submit" id="start" disabled>Pick at least one topic</button>
+      <div class="start-bar">
+        <button class="primary" type="submit" id="start" disabled>Pick at least one topic</button>
+      </div>
     </form>
     <a class="quiet-link" href="/" id="exit-welcome">Exit demo mode</a>
   </section>
@@ -96,6 +114,7 @@
   <!-- Story detail -->
   <div class="sheet-scrim" id="sheet-scrim" hidden></div>
   <article class="sheet" id="sheet" hidden aria-modal="true" role="dialog" aria-labelledby="sheet-title">
+    <div class="sheet-grab" aria-hidden="true"></div>
     <button class="sheet-close" type="button" id="sheet-close" aria-label="Close">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
     </button>
