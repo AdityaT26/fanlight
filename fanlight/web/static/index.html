@@ -12,6 +12,7 @@
   <link rel="preload" href="/static/fonts/limelight-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/fonts/jost-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/pull.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
@@ -59,6 +60,10 @@
           <p class="hint">How fast a story loses its place as it ages.</p>
         </div>
         <label class="check">
+          <input type="checkbox" id="dial-break">
+          <span>Take a break: popular stories outside your usual reading</span>
+        </label>
+        <label class="check">
           <input type="checkbox" id="dial-hideread">
           <span>Hide stories I already opened</span>
         </label>
@@ -73,6 +78,10 @@
       <nav class="filters" aria-label="Filter by category">
         <div class="filter-track" id="filters" role="group"></div>
       </nav>
+      <div class="break-banner" id="break-banner" hidden>
+        <p>On a break: popular stories from outside your usual reading. Your likes still count.</p>
+        <button type="button" class="link-button" id="end-break">Back to my feed</button>
+      </div>
       <ol class="feed" id="feed-list" aria-live="polite" aria-busy="true"></ol>
       <div class="feed-foot" id="feed-foot"></div>
     </main>
@@ -100,7 +109,7 @@
       <h2 id="dialog-title">New reader</h2>
       <label class="field">
         <span>Your name, if you like</span>
-        <input type="text" name="name" maxlength="60" autocomplete="given-name" placeholder="Aditi">
+        <input type="text" name="name" maxlength="60" autocomplete="given-name" placeholder="Your name">
       </label>
       <fieldset class="field">
         <legend>Languages</legend>

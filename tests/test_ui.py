@@ -228,8 +228,28 @@ def test_demo_mode_on_a_phone(browser, server):
     assert page.locator("#sheet").is_visible()
     pull(300, 10, 20)  # pulling down from the top closes the story
     page.wait_for_selector("#sheet", state="hidden")
-    page.click("#undo")
-    page.wait_for_function("t => document.querySelector('#deck .card-title').textContent === t", arg=seen[-1])
+
+    saving = title()
+    page.click("#btn-save")  # save it for later; the deck moves on
+    wait_new(saving)
+    page.click("#menu-button")
+    assert page.locator("#open-saved").inner_text() == "Saved stories (1)"
+    page.click("#open-saved")
+    page.wait_for_selector(".saved-item")
+    assert page.locator(".saved-title").inner_text() == saving
+    page.click("#sheet-close")
+    page.wait_for_selector("#sheet", state="hidden")
+    page.click("#undo")  # undoing the save takes it off the list
+    page.wait_for_function("t => document.querySelector('#deck .card-title').textContent === t", arg=saving)
+    seen.append(saving)
+
+    page.click("#break")  # a break from habits deals stories from outside the reader's topics
+    page.wait_for_function("() => document.querySelector('#deck .card:not(.leaving) .badge.new')")
+    assert page.locator("#break").get_attribute("aria-pressed") == "true"
+    assert "On a break" in page.locator("#learning-label").inner_text()
+    assert page.locator("#deck .card .badge").first.inner_text() != "Sports"
+    page.click("#break")
+    page.wait_for_function("() => document.querySelector('#break').getAttribute('aria-pressed') === 'false'")
 
     page.goto(server)  # demo mode stays on until it is exited
     page.wait_for_url("**/demo")
@@ -237,5 +257,54 @@ def test_demo_mode_on_a_phone(browser, server):
     page.click("#exit-welcome")
     page.wait_for_selector(".story")
     assert page.url.rstrip("/") == server
+    assert not errors
+    context.close()
+
+
+def test_phone_panels_close_with_a_pull_and_the_name_field_says_what_it_wants(browser, server):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.goto(server)
+    page.wait_for_selector(".story")
+    cdp = context.new_cdp_session(page)
+
+    def pull(panel: str, distance: float) -> None:
+        y0 = page.locator(panel).bounding_box()["y"] + 60
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": 200, "y": y0}]})
+        for i in range(1, 11):
+            point = {"x": 200, "y": y0 + distance * i / 10}
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [point]})
+            page.wait_for_timeout(20)
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+
+    for button, panel in (("Reader and tuning", "#panel-reader"), ("Feed shape", "#panel-shape")):
+        page.get_by_role("button", name=button).click()
+        page.wait_for_function(f"() => document.querySelector('{panel}').classList.contains('open')")
+        page.wait_for_timeout(350)
+        pull(panel, 40)  # a short pull springs back
+        page.wait_for_timeout(450)
+        assert page.locator(panel).evaluate("p => p.classList.contains('open')")
+        pull(panel, 320)  # a long one closes it
+        page.wait_for_function(f"() => !document.querySelector('{panel}').classList.contains('open')")
+        page.wait_for_selector("#scrim", state="hidden")
+
+    page.get_by_role("button", name="Reader and tuning").click()
+    page.wait_for_timeout(350)
+    page.check("#dial-break")  # a break from habits, with a way back
+    page.wait_for_selector("#break-banner:not([hidden])")
+    page.wait_for_function(
+        "() => document.querySelectorAll('.story').length > 0 && !document.querySelector('#feed-list[aria-busy=true]')"
+    )
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#scrim", state="hidden")
+    page.click("#end-break")
+    page.wait_for_selector("#break-banner", state="hidden")
+    assert not page.locator("#dial-break").is_checked()
+
+    page.get_by_role("button", name="Reader and tuning").click()
+    page.click("#new-reader")
+    assert page.locator("#reader-dialog input[name=name]").get_attribute("placeholder") == "Your name"
     assert not errors
     context.close()

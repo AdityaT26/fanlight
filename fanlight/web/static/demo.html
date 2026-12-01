@@ -27,6 +27,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/static/demo.css">
+  <script src="/static/pull.js" defer></script>
   <script src="/static/demo.js" defer></script>
 </head>
 <body>
@@ -58,6 +59,7 @@
     <header class="deck-head">
       <span class="mini-mark" aria-hidden="true">Fanlight</span>
       <div class="head-actions">
+        <button class="break-toggle" type="button" id="break" aria-pressed="false">Take a break</button>
         <button class="icon-text" type="button" id="undo" disabled aria-label="Undo last swipe">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
         </button>
@@ -67,13 +69,14 @@
         </button>
       </div>
       <div class="menu" id="menu" hidden>
+        <button type="button" id="open-saved">Saved stories<span id="saved-count"></span></button>
         <button type="button" id="restart">Start over as someone new</button>
         <a href="/" id="exit-demo">Exit demo mode</a>
       </div>
     </header>
 
     <div class="learning" id="learning" aria-live="polite">
-      <span class="learning-label">Fanlight thinks you like</span>
+      <span class="learning-label" id="learning-label">Fanlight thinks you like</span>
       <ol class="learning-list" id="learning-list"></ol>
     </div>
 
@@ -90,6 +93,9 @@
       <button type="button" class="round skip" id="btn-skip" aria-label="Next story (swipe up)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
       </button>
+      <button type="button" class="round save" id="btn-save" aria-label="Save for later">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/></svg>
+      </button>
       <button type="button" class="round like" id="btn-like" aria-label="Like (swipe right)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
       </button>
@@ -105,6 +111,7 @@
         <li><span class="hint-icon like">→</span><span><b>Swipe right</b> to like. You'll see more like it.</span></li>
         <li><span class="hint-icon pass">←</span><span><b>Swipe left</b> if you're not interested. Fanlight backs off.</span></li>
         <li><span class="hint-icon skip">↑</span><span><b>Swipe up</b> to move on without a vote.</span></li>
+        <li><span class="hint-icon save"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/></svg></span><span><b>Save</b> a story to read later. It's in the menu.</span></li>
         <li><span class="hint-icon tap">●</span><span><b>Tap</b> a card to see why it's there and read it.</span></li>
       </ul>
       <button class="primary" type="button" id="hint-ok">Got it</button>

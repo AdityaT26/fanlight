@@ -16,7 +16,7 @@ from feedserver import FeedServer
 from fanlight import images
 from fanlight.api import create_app
 from fanlight.config import RankingConfig
-from fanlight.feeds import page_image, upgrade_image
+from fanlight.feeds import page_description, page_image, upgrade_image
 from fanlight.index import build_index
 from fanlight.ingest import build_corpus
 from fanlight.live import LiveNews
@@ -145,45 +145,127 @@ def test_small_bbc_thumbnails_are_upgraded():
     assert upgrade_image("https://example.com/240/x.jpg") == "https://example.com/240/x.jpg"
 
 
-def test_find_images_looks_each_story_up_once(tmp_path):
+def test_page_description_reads_the_publisher_summary():
+    html = """<head><meta name="description" content="Short.">
+    <meta property="og:description" content="Ministers met overnight and agreed on the budget, officials said &amp; more."></head>"""
+    assert (
+        page_description(html, "Budget agreed")
+        == "Ministers met overnight and agreed on the budget, officials said & more."
+    )
+    assert (
+        page_description(
+            '<meta name="description" content="Budget agreed after long talks overnight">',
+            "Budget agreed after long talks overnight",
+        )
+        is None
+    )
+    assert page_description("<head></head>") is None
+
+
+def test_article_pages_fill_in_missing_images_and_summaries_once(tmp_path):
+    summary = "Ministers met overnight and agreed on the budget after weeks of talks, officials said."
     with FeedServer() as server:
         server.routes["/story/1"] = (
             200,
-            b'<html><head><meta property="og:image" content="/pics/1.jpg"></head><body>x</body></html>',
+            f'<html><head><meta property="og:image" content="/pics/1.jpg"><meta property="og:description" content="{summary}"></head></html>'.encode(),
             None,
             "text/html; charset=utf-8",
         )
         server.routes["/story/2"] = (
             200,
-            b"<html><head></head><body>no image</body></html>",
+            b"<html><head></head><body>nothing</body></html>",
+            None,
+            "text/html",
+        )
+        server.routes["/story/4"] = (
+            200,
+            f'<html><head><meta name="description" content="{summary}"></head></html>'.encode(),
             None,
             "text/html",
         )
         store = Store(tmp_path / "live.db")
         now = time.time()
         stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 3600))
-        rows = [
-            {
+
+        def row(n, **extra):
+            return {
                 "_id": f"l{n}",
                 "title": f"Story {n}",
                 "link": f"{server.url}/story/{n}",
                 "date": stamp,
                 "feed": "f",
+                **extra,
             }
-            for n in (1, 2)
-        ]
-        rows.append({**rows[0], "_id": "l3", "thumbnail_url": "https://img.example.com/3.jpg"})
-        store.add_live_articles(rows, fetched=now)
+
+        store.add_live_articles(
+            [
+                row(1),  # no image, no summary: both come from the page
+                row(2),  # the page has neither
+                row(
+                    3,
+                    thumbnail_url="https://img.example.com/3.jpg",
+                    body_short="Already summarised by the feed.",
+                ),
+                row(4, thumbnail_url="https://img.example.com/4.jpg"),  # only the summary is missing
+            ],
+            fetched=now,
+        )
         live = LiveNews(store, [], client_factory=lambda: httpx.Client(timeout=5))
 
-        assert live.find_images() == 1
-        stored = {row["_id"]: row for row in store.live_articles()}
+        assert live.complete_stories() == 3  # one image and two summaries
+        stored = {r["_id"]: r for r in store.live_articles()}
         assert stored["l1"]["thumbnail_url"] == f"{server.url}/pics/1.jpg"
-        assert not stored["l2"].get("thumbnail_url") and stored["l2"]["image_checked"]
-        assert stored["l3"]["thumbnail_url"] == "https://img.example.com/3.jpg"
+        assert stored["l1"]["body_short"] == summary and stored["l1"]["body"].startswith(summary)
+        assert (
+            not stored["l2"].get("thumbnail_url")
+            and not stored["l2"].get("body_short")
+            and stored["l2"]["page_checked"]
+        )
+        assert stored["l3"]["body_short"] == "Already summarised by the feed."
+        assert (
+            stored["l4"]["thumbnail_url"] == "https://img.example.com/4.jpg"
+            and stored["l4"]["body_short"] == summary
+        )
+        assert "/story/3" not in server.hits  # complete stories are never fetched
         hits = dict(server.hits)
-        assert live.find_images() == 0  # nothing left to look up
+        assert live.complete_stories() == 0  # each page is read once
         assert server.hits == hits
+
+        index = build_index(build_corpus(live.raw()))
+        assert index.article(index.position["l1"]).summary == summary
+
+
+# --------------------------------------------------------------------------- #
+# A break from habits
+# --------------------------------------------------------------------------- #
+
+
+def test_break_from_habits_shows_popular_stories_outside_the_readers_categories(engine):
+    index = engine.index
+    keys = [key_of(index, "Sports"), key_of(index, "Business")]
+    reader_id = engine.create_reader("b", ["english"], keys).id
+    normal = engine.feed(reader_id, k=12)
+    away = engine.feed(reader_id, k=12, overrides={"break_from_habits": True})
+    usual = {"Sports", "Business"}
+    assert sum(item["categories"][0]["name"] in usual for item in normal["items"]) >= 8
+    assert not any(item["categories"][0]["name"] in usual for item in away["items"])
+    assert all(item["reasons"][0] == "A break from your usual reading" for item in away["items"])
+    assert all(set(item["contributions"]) <= {"freshness", "source", "popularity"} for item in away["items"])
+    assert len({item["categories"][0]["name"] for item in away["items"]}) >= 4  # variety still applies
+    assert engine.profile(reader_id).categories == {
+        k: 1.0 for k in keys
+    }  # a break changes nothing about the reader
+
+
+def test_deck_break_mode_through_the_api(engine):
+    client = TestClient(create_app(engine))
+    sports = key_of(engine.index, "Sports")
+    reader_id = client.post("/api/readers", json={"categories": [sports]}).json()["id"]
+    away = client.post(f"/api/readers/{reader_id}/deck", json={"break_from_habits": True}).json()
+    assert away["config"]["break_from_habits"] is True and away["config"]["require_image"] is True
+    assert all(item["categories"][0]["key"] != sports and item["discovery"] for item in away["items"])
+    back = client.post(f"/api/readers/{reader_id}/deck", json={}).json()
+    assert back["items"][0]["categories"][0]["key"] == sports
 
 
 # --------------------------------------------------------------------------- #

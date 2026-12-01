@@ -25,7 +25,9 @@ const S = {
   images: new Map(),
   current: null,
   history: [],
-  tally: { like: 0, pass: 0, skip: 0 },
+  tally: { like: 0, pass: 0, skip: 0, save: 0 },
+  saved: [], // stories saved for later, newest first
+  breakMode: false, // a break from the reader's habits
   interests: new Map(),
   busy: false,
   seq: 0,
@@ -216,7 +218,7 @@ async function refill(events = []) {
   const seq = ++S.seq;
   const data = await api(`/api/readers/${encodeURIComponent(S.readerId)}/deck`, {
     method: "POST",
-    body: { events, k: BATCH },
+    body: { events, k: BATCH, break_from_habits: S.breakMode },
   });
   if (seq !== S.seq) return; // a newer ranking is already on its way
   S.ranking = data.items;
@@ -283,7 +285,7 @@ function showCard(item) {
   $("img", card).src = item.image_url;
   const badges = $(".badges", card);
   if (item.categories[0]) badges.append(el("span", { class: "badge", text: item.categories[0].name }));
-  if (item.discovery) badges.append(el("span", { class: "badge new", text: "Something new" }));
+  if (item.discovery) badges.append(el("span", { class: "badge new", text: S.breakMode ? "Outside your usual" : "Something new" }));
   $(".card-meta", card).textContent = [item.source, age(item.age_hours)].filter(Boolean).join(", ");
   $(".card-title", card).textContent = item.title;
   $(".card-summary", card).textContent = item.summary || "";
@@ -292,13 +294,43 @@ function showCard(item) {
   if (!reduceMotion) card.classList.add("entering");
   $("#deck .card")?.remove();
   $("#deck").append(card);
+  fitCard(card);
   bindGestures(card, item);
   setControls(true);
   $("#undo").disabled = S.history.length === 0;
 }
 
+/* Show as much of the story as the card has room for: the summary gets every
+   whole line left after the headline, and the headline itself gives way only
+   on very short screens. */
+function fitCard(card) {
+  const body = $(".card-body", card);
+  const title = $(".card-title", card);
+  const summary = $(".card-summary", card);
+  const fixed = [$(".card-meta", card), $(".card-why", card)];
+  if (!body || !card.clientHeight) return;
+  const style = getComputedStyle(body);
+  const gap = parseFloat(style.rowGap) || 0;
+  // The text may use up to 60% of the card (see .card-body); the photo fills the rest.
+  const room = card.clientHeight * 0.6 - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - 2;
+  summary.style.display = "";
+  summary.style.webkitLineClamp = "none";
+  const lineHeight = parseFloat(getComputedStyle(summary).lineHeight) || 22;
+  for (const titleLines of [4, 3, 2]) {
+    title.style.webkitLineClamp = String(titleLines);
+    const used = fixed.reduce((sum, node) => sum + node.offsetHeight, 0) + title.offsetHeight + gap * 3;
+    const lines = Math.min(Math.floor((room - used) / lineHeight), 8);
+    if (summary.textContent && lines >= 1) {
+      summary.style.webkitLineClamp = String(lines);
+      return;
+    }
+    if (room - used >= 0) break; // headline fits; there is just no room (or text) for the summary
+  }
+  summary.style.display = "none";
+}
+
 function setControls(on) {
-  for (const id of ["#btn-like", "#btn-pass", "#btn-skip"]) $(id).disabled = !on;
+  for (const id of ["#btn-like", "#btn-pass", "#btn-skip", "#btn-save"]) $(id).disabled = !on;
 }
 
 const STAMP = { like: ".stamp-like", pass: ".stamp-pass", skip: ".stamp-skip" };
@@ -361,8 +393,8 @@ function bindGestures(card, item) {
   card.addEventListener("pointercancel", (event) => end(event, true));
 }
 
-const EVENTS = { like: "like", pass: "hide", skip: null };
-const SAID = { like: "Liked", pass: "Not interested", skip: "Skipped" };
+const EVENTS = { like: "like", pass: "hide", skip: null, save: "save" };
+const SAID = { like: "Liked", pass: "Not interested", skip: "Skipped", save: "Saved for later" };
 
 async function commit(action, from = { dx: 0, dy: 0 }) {
   const item = S.current;
@@ -378,14 +410,19 @@ async function commit(action, from = { dx: 0, dy: 0 }) {
   stamps(card, { [action]: 1 });
   card.classList.remove("settling", "entering", "dragging");
   card.classList.add("leaving");
-  const target = action === "skip"
-    ? `translate(${from.dx * 0.3}px, ${-window.innerHeight}px)`
-    : `translate(${(action === "like" ? 1 : -1) * w * 1.3}px, ${from.dy + 60}px) rotate(${action === "like" ? 22 : -22}deg)`;
+  let target;
+  if (action === "skip") target = `translate(${from.dx * 0.3}px, ${-window.innerHeight}px)`;
+  else if (action === "save") {
+    // Shrink into the save button.
+    const c = card.getBoundingClientRect(), b = $("#btn-save").getBoundingClientRect();
+    target = `translate(${b.left + b.width / 2 - (c.left + c.width / 2)}px, ${b.top + b.height / 2 - (c.top + c.height / 2)}px) scale(0.08)`;
+  } else target = `translate(${(action === "like" ? 1 : -1) * w * 1.3}px, ${from.dy + 60}px) rotate(${action === "like" ? 22 : -22}deg)`;
   requestAnimationFrame(() => { card.style.transform = target; card.style.opacity = "0"; });
   const gone = sleep(reduceMotion ? 0 : 300).then(() => card.remove());
 
   S.tally[action] += 1;
   S.history.push({ item, action });
+  if (action === "save") addSaved(item);
   renderTally();
   announce(`${SAID[action]}: ${item.title}`);
 
@@ -414,6 +451,7 @@ async function undo() {
     }
   } catch { /* the card still comes back; the ranking may keep the old vote */ }
   S.tally[last.action] -= 1;
+  if (last.action === "save") S.saved = S.saved.filter((it) => it.id !== last.item.id);
   renderTally();
   if (S.current) S.shown.delete(S.current.id); // it was on screen but never answered
   S.current = last.item;
@@ -425,9 +463,87 @@ async function undo() {
 
 
 function renderTally() {
-  const { like, pass, skip } = S.tally;
-  const seen = like + pass + skip;
-  $("#tally").textContent = seen ? `${seen} seen: ${like} liked, ${pass} not for me, ${skip} skipped` : "";
+  const { like, pass, skip, save } = S.tally;
+  const seen = like + pass + skip + save;
+  const parts = [`${like} liked`, `${pass} not for me`, `${skip} skipped`];
+  if (save) parts.push(`${save} saved`);
+  $("#tally").textContent = seen ? `${seen} seen: ${parts.join(", ")}` : "";
+  $("#saved-count").textContent = S.saved.length ? ` (${S.saved.length})` : "";
+}
+
+/* ------------------------------------------------------------------ */
+/* Saved stories                                                       */
+/* ------------------------------------------------------------------ */
+
+function addSaved(item) {
+  if (!S.saved.some((it) => it.id === item.id)) S.saved.unshift(item);
+}
+
+async function saveStory(item, on) {
+  const reader = encodeURIComponent(S.readerId);
+  if (on) {
+    addSaved(item);
+    await api(`/api/readers/${reader}/events`, { method: "POST", body: { events: [{ article_id: item.id, action: "save" }] } });
+  } else {
+    S.saved = S.saved.filter((it) => it.id !== item.id);
+    await api(`/api/readers/${reader}/events`, { method: "DELETE", body: { article_id: item.id, action: "save" } });
+  }
+  renderTally();
+}
+
+function readLink(item, label, extraClass = "") {
+  return el("a", {
+    class: `read-link ${extraClass}`.trim(), href: item.url, target: "_blank", rel: "noopener noreferrer",
+    onclick: () => api(`/api/readers/${encodeURIComponent(S.readerId)}/events`, {
+      method: "POST", body: { events: [{ article_id: item.id, action: "open" }] },
+    }).catch(() => {}),
+  }, label);
+}
+
+function openSaved() {
+  toggleMenu(false);
+  const list = el("ul", { class: "saved-list" });
+  const draw = () => {
+    list.replaceChildren(...S.saved.map((item) => el("li", { class: "saved-item", lang: item.language === "hindi" ? "hi" : null },
+      el("img", { src: item.image_url, alt: "", loading: "lazy" }),
+      el("div", {},
+        readLink(item, item.title, "saved-title"),
+        el("p", { class: "sheet-meta", text: [item.source, age(item.age_hours)].filter(Boolean).join(", ") }),
+      ),
+      el("button", {
+        type: "button", class: "remove", "aria-label": `Remove ${item.title}`,
+        onclick: () => { saveStory(item, false).catch(() => {}); draw(); },
+      }, "Remove"),
+    )));
+    if (!S.saved.length) list.replaceChildren(el("li", { class: "saved-empty", text: "Nothing saved yet. Tap the bookmark on a card to keep a story here." }));
+  };
+  draw();
+  showSheet(el("div", { class: "sheet-inner saved" }, el("h2", { id: "sheet-title", text: "Saved for later" }), list));
+}
+
+/* ------------------------------------------------------------------ */
+/* A break from habits                                                 */
+/* ------------------------------------------------------------------ */
+
+async function setBreak(on) {
+  if (S.busy || on === S.breakMode) return;
+  S.breakMode = on;
+  document.body.classList.toggle("on-break", on);
+  $("#break").setAttribute("aria-pressed", String(on));
+  $("#break").textContent = on ? "Back to my feed" : "Take a break";
+  $("#learning-label").textContent = on ? "On a break: popular stories outside your usual reading" : "Fanlight thinks you like";
+  $("#learning-list").hidden = on;
+  announce(on ? "Taking a break from your usual reading" : "Back to your feed");
+  // The card on screen was ranked for the other mode: put it back and deal a new one.
+  if (S.current) S.shown.delete(S.current.id);
+  S.ranking = [];
+  S.busy = true;
+  setControls(false);
+  $("#deck .card")?.remove();
+  setStatus(on ? "Finding something different…" : "Back to your stories…");
+  try { await refill(); } catch { /* advance() retries */ }
+  S.busy = false;
+  await advance();
 }
 
 /* What the engine currently believes, straight from the ranking response. */
@@ -462,12 +578,19 @@ function openSheet(item) {
       el("p", { class: "sheet-meta", text: [item.categories[0]?.name, item.source, age(item.age_hours)].filter(Boolean).join(", ") }),
       el("h2", { id: "sheet-title", text: item.title }),
       item.summary ? el("p", { class: "sheet-summary", text: item.summary }) : null,
-      el("a", {
-        class: "primary read-link", href: item.url, target: "_blank", rel: "noopener noreferrer",
-        onclick: () => api(`/api/readers/${encodeURIComponent(S.readerId)}/events`, {
-          method: "POST", body: { events: [{ article_id: item.id, action: "open" }] },
-        }).catch(() => {}),
-      }, `Read it at ${item.source || "the publisher"}`),
+      el("div", { class: "sheet-actions" },
+        readLink(item, `Read it at ${item.source || "the publisher"}`, "primary"),
+        el("button", {
+          type: "button", class: "save-toggle", "aria-pressed": String(S.saved.some((it) => it.id === item.id)),
+          onclick: (event) => {
+            const button = event.currentTarget;
+            const on = button.getAttribute("aria-pressed") !== "true";
+            button.setAttribute("aria-pressed", String(on));
+            button.textContent = on ? "Saved" : "Save";
+            saveStory(item, on).catch(() => {});
+          },
+        }, S.saved.some((it) => it.id === item.id) ? "Saved" : "Save"),
+      ),
       el("h3", { text: "Why it's here" }),
       el("ul", { class: "reasons" }, ...item.reasons.map((r) => el("li", { text: r }))),
       el("div", { class: "bars" }, ...contributions.map(([key, value]) => el("div", { class: "bar" },
@@ -478,10 +601,16 @@ function openSheet(item) {
       el("p", { class: "sheet-meta", text: `Match ${item.match} of 100. Each bar is that signal's share of the score.` }),
     ),
   );
-  $("#sheet-body").replaceChildren(body);
+  showSheet(body);
+}
+
+function showSheet(content) {
+  $("#sheet-body").replaceChildren(content);
   const sheet = $("#sheet");
-  sheet.classList.remove("closing", "settling", "dragging");
+  sheet.classList.remove("closing");
   sheet.style.transform = "";
+  sheet.style.transition = "";
+  sheet.style.animation = "";
   sheet.scrollTop = 0;
   sheet.hidden = false;
   $("#sheet-scrim").style.opacity = "";
@@ -489,18 +618,15 @@ function openSheet(item) {
   $("#sheet-close").focus({ preventScroll: true });
 }
 
-/* Slide the sheet away. `from` is where a drag left it (px), `speed` its
+/* Slide the sheet away. `from` is where a pull left it (px), `speed` its
    downward velocity (px/ms), so a flick finishes as fast as it was thrown. */
 function closeSheet(from = 0, speed = 0) {
   const sheet = $("#sheet");
   if (sheet.hidden || sheet.classList.contains("closing")) return;
   const scrim = $("#sheet-scrim");
-  const distance = Math.max(sheet.offsetHeight - from, 0);
-  const ms = reduceMotion ? 1 : Math.round(Math.min(Math.max(distance / Math.max(speed, 1.6), 140), 280));
+  const ms = reduceMotion ? 1 : window.Fanlight.closeDuration(Math.max(sheet.offsetHeight - from, 0), speed);
   sheet.style.setProperty("--close-ms", `${ms}ms`);
-  sheet.classList.remove("dragging", "settling");
   sheet.classList.add("closing");
-  scrim.classList.remove("dragging");
   requestAnimationFrame(() => {
     sheet.style.transform = `translateY(${sheet.offsetHeight + 40}px)`;
     scrim.style.opacity = "0";
@@ -513,79 +639,6 @@ function closeSheet(from = 0, speed = 0) {
     scrim.style.opacity = "";
     $("#deck .card")?.focus({ preventScroll: true });
   }, ms + 20);
-}
-
-/* Pull down to close. The pull starts whenever the finger moves down while the
-   sheet is scrolled to the top, also partway through a scroll that has just
-   reached the top, so it feels like scrolling past the top. Released far
-   enough, or flicked, it closes; otherwise it springs back. */
-const PULL = { distance: 0.22, minDistance: 90, flick: 0.5, flickDistance: 24 };
-
-function bindSheetPull() {
-  const sheet = $("#sheet");
-  const scrim = $("#sheet-scrim");
-  let touch = null;
-
-  const offsetFor = (pulled) => {
-    // 1:1 under the finger, easing off a little past a third of the sheet so it feels weighted.
-    const knee = sheet.offsetHeight * 0.35;
-    return pulled <= knee ? pulled : knee + (pulled - knee) * 0.75;
-  };
-
-  sheet.addEventListener("touchstart", (event) => {
-    if (event.touches.length !== 1 || sheet.classList.contains("closing")) { touch = null; return; }
-    const y = event.touches[0].clientY;
-    touch = { origin: null, lastY: y, lastT: performance.now(), velocity: 0, offset: 0 };
-  }, { passive: true });
-
-  sheet.addEventListener("touchmove", (event) => {
-    if (!touch || event.touches.length !== 1) return;
-    const y = event.touches[0].clientY;
-    const now = performance.now();
-    const dt = Math.max(now - touch.lastT, 1);
-    const step = y - touch.lastY;
-    if (touch.origin === null) {
-      // Not pulling yet: only start when moving down with the content at the top.
-      if (step > 0 && sheet.scrollTop <= 0) {
-        touch.origin = y - Math.max(step, 0);
-        sheet.classList.remove("settling");
-        sheet.classList.add("dragging");
-        scrim.classList.add("dragging");
-      } else {
-        touch.lastY = y; touch.lastT = now;
-        return;
-      }
-    }
-    event.preventDefault(); // the sheet moves instead of the content
-    touch.velocity = 0.7 * (step / dt) + 0.3 * touch.velocity;
-    touch.lastY = y; touch.lastT = now;
-    touch.offset = offsetFor(Math.max(y - touch.origin, 0));
-    sheet.style.transform = `translateY(${touch.offset}px)`;
-    scrim.style.opacity = String(1 - Math.min(touch.offset / sheet.offsetHeight, 1) * 0.85);
-  }, { passive: false });
-
-  const release = () => {
-    if (!touch) return;
-    const { origin, offset } = touch;
-    // A finger that stopped before lifting has no flick left in it.
-    const velocity = performance.now() - touch.lastT > 80 ? 0 : touch.velocity;
-    touch = null;
-    if (origin === null) return;
-    sheet.classList.remove("dragging");
-    scrim.classList.remove("dragging");
-    const far = offset > Math.max(PULL.minDistance, sheet.offsetHeight * PULL.distance);
-    const flicked = velocity > PULL.flick && offset > PULL.flickDistance;
-    if (far || flicked) {
-      closeSheet(offset, velocity);
-    } else {
-      sheet.classList.add("settling");
-      sheet.style.transform = "translateY(0px)";
-      scrim.style.opacity = "";
-      setTimeout(() => sheet.classList.remove("settling"), 340);
-    }
-  };
-  sheet.addEventListener("touchend", release);
-  sheet.addEventListener("touchcancel", release);
 }
 
 /* ------------------------------------------------------------------ */
@@ -613,8 +666,16 @@ async function restart() {
   try { sessionStorage.removeItem("fanlight:demo-reader"); } catch { /* storage off */ }
   Object.assign(S, {
     readerId: null, ranking: [], shown: new Set(), current: null, history: [],
-    tally: { like: 0, pass: 0, skip: 0 }, interests: new Map(), busy: false, seq: S.seq + 1,
+    tally: { like: 0, pass: 0, skip: 0, save: 0 }, saved: [], interests: new Map(), busy: false, seq: S.seq + 1,
   });
+  if (S.breakMode) {
+    S.breakMode = false;
+    document.body.classList.remove("on-break");
+    $("#break").setAttribute("aria-pressed", "false");
+    $("#break").textContent = "Take a break";
+    $("#learning-label").textContent = "Fanlight thinks you like";
+    $("#learning-list").hidden = false;
+  }
   S.topics.clear();
   S.languages = new Set(["english"]);
   $("#deck .card")?.remove();
@@ -651,7 +712,15 @@ function wire() {
   $("#exit-welcome").addEventListener("click", exitDemo);
   $("#sheet-close").addEventListener("click", () => closeSheet());
   $("#sheet-scrim").addEventListener("click", () => closeSheet());
-  bindSheetPull();
+  window.Fanlight.pullToClose($("#sheet"), { scrim: $("#sheet-scrim"), onClose: closeSheet });
+  $("#btn-save").addEventListener("click", () => commit("save"));
+  $("#break").addEventListener("click", () => setBreak(!S.breakMode));
+  $("#open-saved").addEventListener("click", openSaved);
+  let resizeTimer = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { const card = $("#deck .card:not(.leaving)"); if (card) fitCard(card); }, 120);
+  });
   document.addEventListener("click", (event) => {
     if (!$("#menu").hidden && !event.target.closest("#menu, #menu-button")) toggleMenu(false);
   });
@@ -661,7 +730,7 @@ function wire() {
     if (event.key === "Escape") { if (!$("#sheet").hidden) closeSheet(); else if (!$("#hint").hidden) hideHint(); else toggleMenu(false); return; }
     if ($("#deck-screen").hidden || !$("#sheet").hidden || !$("#hint").hidden || event.target.closest("input, a")) return;
     if (event.key === "Enter" && event.target.closest("button")) return;
-    const keys = { ArrowRight: "like", ArrowLeft: "pass", ArrowUp: "skip", ArrowDown: "skip" };
+    const keys = { ArrowRight: "like", ArrowLeft: "pass", ArrowUp: "skip", ArrowDown: "skip", s: "save" };
     if (keys[event.key]) { event.preventDefault(); commit(keys[event.key]); }
     else if (event.key === "Enter" && S.current) openSheet(S.current);
     else if (event.key === "Backspace") undo();

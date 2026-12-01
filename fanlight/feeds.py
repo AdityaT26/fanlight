@@ -291,12 +291,32 @@ def page_image(html: str, base: str) -> str | None:
     return None
 
 
-def fetch_page_image(url: str, client: httpx.Client) -> str | None:
-    """Fetch the start of an article page and read its share image. Never raises."""
+_META_DESCRIPTION = re.compile(
+    r"<meta\b[^>]*?(?:property|name)\s*=\s*[\"'](?:og:description|twitter:description|description)[\"'][^>]*>",
+    re.IGNORECASE,
+)
+#: A page description shorter than this is a slogan, not a summary.
+MIN_DESCRIPTION = 40
+
+
+def page_description(html: str, title: str = "") -> str | None:
+    """The summary a publisher declares for a page (og:description, twitter:description, description)."""
+    for tag in _META_DESCRIPTION.findall(html):
+        match = _CONTENT.search(tag)
+        if not match:
+            continue
+        text = clean_text(unescape(match.group(1)))
+        if len(text) >= MIN_DESCRIPTION and text.casefold() != title.strip().casefold():
+            return text[:600]
+    return None
+
+
+def fetch_page_details(url: str, client: httpx.Client, title: str = "") -> tuple[str | None, str | None]:
+    """Fetch the start of an article page; return its (share image, description). Never raises."""
     try:
         with client.stream("GET", url, headers={"Accept": "text/html,application/xhtml+xml"}) as response:
             if response.status_code >= 400 or "html" not in response.headers.get("content-type", "html"):
-                return None
+                return None, None
             chunks, size = [], 0
             for chunk in response.iter_bytes():
                 chunks.append(chunk)
@@ -304,9 +324,14 @@ def fetch_page_image(url: str, client: httpx.Client) -> str | None:
                 if size >= PAGE_BYTES or b"</head>" in chunk:
                     break
             html = b"".join(chunks).decode(response.encoding or "utf-8", errors="replace")
-            return page_image(html, str(response.url))
+            return page_image(html, str(response.url)), page_description(html, title)
     except (httpx.HTTPError, ValueError, UnicodeError):
-        return None
+        return None, None
+
+
+def fetch_page_image(url: str, client: httpx.Client) -> str | None:
+    """Fetch the start of an article page and read its share image. Never raises."""
+    return fetch_page_details(url, client)[0]
 
 
 def parse_feed(content: bytes, feed: FeedConfig, fetched_at: float | None = None) -> list[dict[str, Any]]:

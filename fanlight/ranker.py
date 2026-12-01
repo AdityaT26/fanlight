@@ -362,6 +362,9 @@ class Ranker:
         state = state or build_state(index, profile, config, now=now)
         table = self.score(profile, state, config, categories, min_results=k)
 
+        if config.break_from_habits:
+            return self._rank_break(profile, state, table, k, config, started)
+
         candidates = np.flatnonzero(table.eligible)
         order = candidates[np.argsort(-table.score[candidates], kind="stable")]
         # One article per story: the best-scoring report represents the story.
@@ -408,6 +411,70 @@ class Ranker:
             eligible=len(order),
             active_signals=table.active,
             weights={s: round(w, 4) for s, w in table.weights.items()},
+            diagnostics=self.diagnostics([item.index for item in items]),
+            elapsed_ms=round((time.perf_counter() - started) * 1000.0, 1),
+        )
+
+    def _rank_break(
+        self,
+        profile: Profile,
+        state: ProfileState,
+        table: ScoreTable,
+        k: int,
+        config: RankingConfig,
+        started: float,
+    ) -> RankedFeed:
+        """A break from the reader's habits: the stories with the widest appeal
+        (fresh, prominent, much covered) from categories the reader rarely reads,
+        with no personal signals in the score. Variety still applies.
+        """
+        index = self.index
+        outside = table.eligible & table.discoverable
+        if outside.sum() < k:  # a reader who reads everything, or a tiny corpus: drop the category rule
+            outside = table.eligible
+        candidates = np.flatnonzero(outside)
+        appeal = table.discovery
+        order = candidates[np.argsort(-appeal[candidates], kind="stable")]
+        _, first = np.unique(index.story[order], return_index=True)
+        order = order[np.sort(first)]
+        pool = order[: max(config.pool_size, k)]
+
+        history, offset = None, 0
+        if config.hide_seen and state.shown:
+            history, offset = np.asarray(state.shown, dtype=np.int64), len(state.shown)
+        no_slots = np.zeros(len(pool), dtype=bool)
+        picks = self._select(pool, appeal[pool], appeal[pool], no_slots, k, config, history, offset)
+
+        general = {s: config.weights.as_dict()[s] for s in ("freshness", "source", "popularity")}
+        total = sum(general.values()) or 1.0
+        items = []
+        for rank, (position, _) in enumerate(picks, start=1):
+            i = int(pool[position])
+            signals = {s: round(float(table.signals[s][i]), 4) for s in SIGNALS}
+            reasons = ["A break from your usual reading"]
+            reasons += [
+                r for r in self._reasons(i, table, state, profile, False) if not r.startswith("You ")
+            ][:2]
+            items.append(
+                RankedItem(
+                    index=i,
+                    rank=rank,
+                    base_rank=rank,
+                    score=round(float(appeal[i]), 4),
+                    signals=signals,
+                    contributions={
+                        s: round(general[s] / total * float(table.signals[s][i]), 4) for s in general
+                    },
+                    reasons=reasons,
+                    discovery=True,
+                    related=[int(j) for j in index.story_members(i) if j != i],
+                )
+            )
+        return RankedFeed(
+            items=items,
+            eligible=len(order),
+            active_signals=[s for s in ("freshness", "source", "popularity") if s in table.active],
+            weights={s: round(general[s] / total, 4) for s in general},
             diagnostics=self.diagnostics([item.index for item in items]),
             elapsed_ms=round((time.perf_counter() - started) * 1000.0, 1),
         )

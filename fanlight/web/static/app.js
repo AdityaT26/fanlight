@@ -22,6 +22,7 @@ const state = {
   readerId: null,
   category: null,
   tuning: {},
+  breakMode: false, // a break from habits; deliberately not saved between visits
   feed: null,
   seen: new Set(),
   pendingViews: [],
@@ -219,6 +220,15 @@ function buildDials() {
     changed();
   });
   $("#dial-hideread").addEventListener("change", (e) => { state.tuning.hide_read = e.target.checked; changed(); });
+  const setBreak = (on) => {
+    state.breakMode = on;
+    $("#dial-break").checked = on;
+    $("#break-banner").hidden = !on;
+    clearTimeout(timer);
+    loadFeed({ animate: true });
+  };
+  $("#dial-break").addEventListener("change", (e) => setBreak(e.target.checked));
+  $("#end-break").addEventListener("click", () => setBreak(false));
   holder.addEventListener("input", (e) => {
     const signal = e.target.dataset.signal;
     if (!signal) return;
@@ -404,6 +414,7 @@ function feedUrl() {
     half_life_hours: t.half_life_hours,
     hide_read: t.hide_read,
   });
+  if (state.breakMode) params.set("break_from_habits", "true");
   for (const [signal, value] of Object.entries(state.tuning.weights || {})) params.set(`w_${signal}`, value);
   if (state.category) params.set("category", state.category);
   return `/api/readers/${encodeURIComponent(state.readerId)}/feed?${params}`;
@@ -744,27 +755,46 @@ function toast(message, actionLabel, action, duration) {
 function setupSheets() {
   const scrim = $("#scrim");
   const buttons = [...document.querySelectorAll(".dock button")];
-  const close = () => {
-    document.querySelectorAll(".panel.open").forEach((p) => p.classList.remove("open"));
+  const close = (from = 0, speed = 0) => {
+    const open = document.querySelectorAll(".panel.open");
+    if (!open.length) return;
+    // After a pull, finish the slide from where the finger left the panel.
+    const ms = window.Fanlight.closeDuration(Math.max((open[0].offsetHeight || 0) - from, 0), speed);
+    open.forEach((panel) => {
+      if (from > 0) {
+        panel.style.transition = `transform ${ms}ms cubic-bezier(0.3, 0.4, 0.6, 1), visibility 0s ${ms}ms`;
+        setTimeout(() => { panel.style.transition = ""; }, ms + 30);
+      }
+      panel.style.transform = "";
+      panel.classList.remove("open");
+    });
     buttons.forEach((b) => b.setAttribute("aria-expanded", "false"));
-    scrim.hidden = true;
+    scrim.style.transition = `opacity ${from > 0 ? ms : 200}ms`;
+    scrim.style.opacity = "0";
+    setTimeout(() => { scrim.hidden = true; scrim.style.opacity = ""; scrim.style.transition = ""; }, from > 0 ? ms : 200);
   };
   for (const button of buttons) {
     button.setAttribute("aria-controls", button.dataset.sheet);
+    const panel = document.getElementById(button.dataset.sheet);
+    window.Fanlight.pullToClose(panel, {
+      scrim,
+      canStart: () => panel.classList.contains("open"),
+      onClose: (offset, velocity) => close(offset, velocity),
+    });
     button.addEventListener("click", () => {
-      const panel = document.getElementById(button.dataset.sheet);
       const wasOpen = panel.classList.contains("open");
       close();
       if (wasOpen) return;
       panel.classList.add("open");
       button.setAttribute("aria-expanded", "true");
+      scrim.style.opacity = "";
       scrim.hidden = false;
       panel.scrollTop = 0;
     });
   }
-  scrim.addEventListener("click", close);
+  scrim.addEventListener("click", () => close());
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
-  window.matchMedia("(min-width: 761px)").addEventListener("change", close);
+  window.matchMedia("(min-width: 761px)").addEventListener("change", () => close());
 }
 
 /* ------------------------------------------------------------------ */

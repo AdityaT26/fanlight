@@ -12,7 +12,7 @@ from typing import Any
 
 import httpx
 
-from .feeds import FeedConfig, fetch_all, fetch_page_image, make_client, reference_rows
+from .feeds import FeedConfig, fetch_all, fetch_page_details, make_client, reference_rows
 from .ingest import RawData
 from .store import Store
 
@@ -100,27 +100,31 @@ class LiveNews:
             log.info("Feed refresh: %s", report.summary())
             return report
 
-    def find_images(self, limit: int = 300, workers: int = 8) -> int:
-        """Look up the share image of stories whose feed gave none. Returns images found.
+    def complete_stories(self, limit: int = 300, workers: int = 8) -> int:
+        """Read the article page of stories whose feed gave no image or no summary,
+        and fill those in from the page's share image and description. Returns
+        stories improved.
 
-        Each story is looked up once; the result (even "none") is stored, so a
-        refresh only spends requests on stories it has not seen before.
+        Each story is looked up once; the result (even "nothing found") is stored,
+        so a refresh only spends requests on stories it has not seen before.
         """
         since = time.time() - self.retention_days * 86_400.0
-        missing = self.store.live_missing_images(since, limit)
+        missing = self.store.live_incomplete(since, limit)
         if not missing:
             return 0
         client = self.client_factory() if self.client_factory else make_client(timeout=8.0)
         try:
             with ThreadPoolExecutor(max_workers=workers) as pool:
-                urls = list(pool.map(lambda row: fetch_page_image(row[1], client), missing))
+                found = list(pool.map(lambda row: fetch_page_details(row[1], client, row[2]), missing))
         finally:
             client.close()
-        added = self.store.set_live_images(
-            {article_id: url for (article_id, _), url in zip(missing, urls, strict=True)}
+        images, summaries = self.store.set_live_details(
+            {article_id: details for (article_id, _, _), details in zip(missing, found, strict=True)}
         )
-        log.info("Story images: looked up %d, found %d", len(missing), added)
-        return added
+        log.info(
+            "Article pages: looked up %d, found %d images and %d summaries", len(missing), images, summaries
+        )
+        return images + summaries
 
     def raw(self) -> RawData:
         """Everything in the retention window, in the dataset's raw shape."""
@@ -170,25 +174,25 @@ class Refresher(threading.Thread):
         self.rebuilds = 0
 
     def run(self) -> None:
-        self.add_images()  # stories fetched at startup are served before their images are found
+        self.add_details()  # stories fetched at startup are served before their pages are read
         while not self._stop.wait(self.interval):
             self.tick()
 
-    def add_images(self) -> int:
+    def add_details(self) -> int:
         try:
-            added = self.live.find_images()
+            added = self.live.complete_stories()
             if added:
                 self.on_update(self.live.raw())
                 self.rebuilds += 1
             return added
         except Exception:
-            log.exception("Image lookup failed")
+            log.exception("Article page lookup failed")
             return 0
 
     def tick(self) -> RefreshReport | None:
         try:
             report = self.live.refresh()
-            added = self.live.find_images() if report.new else 0
+            added = self.live.complete_stories() if report.new else 0
             if report.new or report.pruned or added:
                 self.on_update(self.live.raw())
                 self.rebuilds += 1

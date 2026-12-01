@@ -206,6 +206,13 @@ input[type="range"]::-moz-range-thumb { width: 11px; height: 11px; background: v
 
 .check { display: flex; gap: .55rem; align-items: center; font-size: var(--t-sm); cursor: pointer; margin: .2rem 0 .9rem; }
 .check input { accent-color: var(--brass); width: 16px; height: 16px; }
+.break-banner {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem;
+  margin: 0 0 1rem; padding: .7rem 1rem; border: 1px solid var(--orchid); border-radius: 4px;
+  background: rgba(197, 139, 234, .1); color: var(--parchment); font-size: var(--t-sm);
+}
+.break-banner[hidden] { display: none; }
+.break-banner p { margin: 0; }
 
 .weights summary { cursor: pointer; color: var(--orchid); font-size: var(--t-sm); padding: .2rem 0; }
 .weights[open] summary { margin-bottom: .7rem; }

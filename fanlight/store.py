@@ -228,8 +228,9 @@ class Store:
             ).fetchall()
         return [json.loads(row["data"]) for row in rows]
 
-    def live_missing_images(self, since: float = 0.0, limit: int = 200) -> list[tuple[str, str]]:
-        """(id, link) of recent stories with no image that nobody has looked for yet, newest first."""
+    def live_incomplete(self, since: float = 0.0, limit: int = 200) -> list[tuple[str, str, str]]:
+        """(id, link, title) of recent stories missing an image or a summary that
+        nobody has looked up yet, newest first."""
         with self._lock:
             rows = self._conn.execute(
                 "SELECT id, data FROM live_articles WHERE published >= ? ORDER BY published DESC", (since,)
@@ -237,30 +238,36 @@ class Store:
         missing = []
         for row in rows:
             data = json.loads(row["data"])
-            if not data.get("thumbnail_url") and not data.get("image_checked") and data.get("link"):
-                missing.append((row["id"], data["link"]))
+            complete = data.get("thumbnail_url") and data.get("body_short")
+            if not complete and not data.get("page_checked") and data.get("link"):
+                missing.append((row["id"], data["link"], data.get("title") or ""))
                 if len(missing) >= limit:
                     break
         return missing
 
-    def set_live_images(self, found: Mapping[str, str | None]) -> int:
-        """Record the result of an image lookup (None: looked, found nothing). Returns images added."""
-        added = 0
+    def set_live_details(self, found: Mapping[str, tuple[str | None, str | None]]) -> tuple[int, int]:
+        """Record page lookups as {id: (image, description)}; None means looked, found
+        nothing. Only fills what the feed left empty. Returns (images, summaries) added."""
+        images = summaries = 0
         with self._tx() as conn:
-            for article_id, url in found.items():
+            for article_id, (image, description) in found.items():
                 row = conn.execute("SELECT data FROM live_articles WHERE id = ?", (article_id,)).fetchone()
                 if row is None:
                     continue
                 data = json.loads(row["data"])
-                data["image_checked"] = True
-                if url:
-                    data["thumbnail_url"] = url
-                    added += 1
+                data["page_checked"] = True
+                if image and not data.get("thumbnail_url"):
+                    data["thumbnail_url"] = image
+                    images += 1
+                if description and not data.get("body_short"):
+                    data["body_short"] = description
+                    data["body"] = (description + " " + (data.get("body") or "")).strip()
+                    summaries += 1
                 conn.execute(
                     "UPDATE live_articles SET data = ? WHERE id = ?",
                     (json.dumps(data, ensure_ascii=False), article_id),
                 )
-        return added
+        return images, summaries
 
     def live_count(self) -> int:
         with self._lock:

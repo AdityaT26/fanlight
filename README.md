@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/tests-115%20passing-D9B46A" alt="115 tests passing">
+  <img src="https://img.shields.io/badge/tests-119%20passing-D9B46A" alt="119 tests passing">
   <img src="https://img.shields.io/badge/licence-MIT-D9B46A" alt="MIT licence">
   <img src="https://img.shields.io/badge/python-3.10%2B-6B4B94" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/API-FastAPI-6B4B94" alt="FastAPI">
@@ -133,9 +133,10 @@ Open `/demo` on a phone, or tap **Demo mode** at the top of the app. It starts a
 - **Right** to like. Fanlight shows more like it.
 - **Left** for not interested. It backs off the topic and the story.
 - **Up** to move on without a vote.
-- **Tap** a card to see why it is there, with the score broken down by signal, and to read it at the publisher.
+- **Bookmark** to save it for later; saved stories are in the menu.
+- **Tap** a card to see why it is there, with the score broken down by signal, and to read it at the publisher. Pull the story down to close it.
 
-Each swipe is logged as an event, and the next card comes from a fresh ranking by the same engine that serves the main feed, with seen stories (and other outlets' copies of them) taken out. The strip at the top shows what the engine currently believes you like. Only stories with an image are dealt: the feed's own image, or else the share image the article page declares, looked up once when the story arrives. The server proxies and caches images, so publishers never see the reader. Demo mode stays on for that browser until you choose **Exit demo mode**, and **Start over** hands the phone to the next person with a clean slate.
+Each swipe is logged as an event, and the next card comes from a fresh ranking by the same engine that serves the main feed, with seen stories (and other outlets' copies of them) taken out. The strip at the top shows what the engine currently believes you like. Only stories with an image are dealt. When a feed leaves out the image or the summary, Fanlight reads the article page once when the story arrives and takes the share image and description the publisher declares there. The server proxies and caches images, so publishers never see the reader. **Take a break** switches to popular, fresh stories from categories you do not usually read, ranked on general appeal alone; swipes still count, and one tap brings your own feed back. The main app has the same switch under Tuning. Demo mode stays on for that browser until you choose **Exit demo mode**, and **Start over** hands the phone to the next person with a clean slate.
 
 ### Run it on Hugging Face Spaces
 
@@ -280,7 +281,7 @@ fanlight/
   api.py, cli.py  FastAPI app and command line
   web/static/     the web app and the swipe demo: plain HTML, CSS and JavaScript, fonts self-hosted
 deploy/           Hugging Face Space
-tests/            115 tests: live feeds against a local feed server, browser tests at desktop and phone sizes
+tests/            119 tests: live feeds against a local feed server, browser tests at desktop and phone sizes
 ```
 
 ## Development

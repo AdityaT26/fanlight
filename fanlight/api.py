@@ -46,6 +46,7 @@ class EventsIn(BaseModel):
 class DeckIn(BaseModel):
     events: list[EventIn] = Field(default_factory=list, max_length=200)
     k: int = Field(default=8, ge=1, le=30)
+    break_from_habits: bool = False
 
 
 #: The swipe deck shows one story at a time, so it needs more variety than a
@@ -128,6 +129,7 @@ def create_app(engine: Engine) -> FastAPI:
         hide_read: bool | None = None,
         hide_seen: bool | None = None,
         require_image: bool | None = None,
+        break_from_habits: bool | None = None,
         w_category: Annotated[float | None, Query(ge=0, le=10)] = None,
         w_tags: Annotated[float | None, Query(ge=0, le=10)] = None,
         w_content: Annotated[float | None, Query(ge=0, le=10)] = None,
@@ -144,6 +146,7 @@ def create_app(engine: Engine) -> FastAPI:
             "hide_read": hide_read,
             "hide_seen": hide_seen,
             "require_image": require_image,
+            "break_from_habits": break_from_habits,
         }
         if weights:
             overrides["weights"] = weights
@@ -160,7 +163,8 @@ def create_app(engine: Engine) -> FastAPI:
         with images, ranked with the swipes already counted."""
         if body.events:
             engine.record(reader_id, [(e.article_id, e.action) for e in body.events])
-        return engine.feed(reader_id, k=body.k, overrides=DECK_OVERRIDES)
+        overrides = {**DECK_OVERRIDES, "break_from_habits": body.break_from_habits}
+        return engine.feed(reader_id, k=body.k, overrides=overrides)
 
     @app.delete("/api/readers/{reader_id}/events")
     def undo(reader_id: str, body: Annotated[EventIn, Body()]) -> dict[str, int]:

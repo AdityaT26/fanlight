@@ -27,6 +27,8 @@
      toolbar over the content; the head script turns this on there. */
   --chrome-bottom: 0px;
   --bottom-gap: calc(var(--safe-bottom) + var(--chrome-bottom));
+  /* Fixed-height screens (100dvh) already stop at or near Safari's toolbar. */
+  --deck-gap: var(--safe-bottom);
   --step: 9px;
 }
 
@@ -47,7 +49,7 @@ h1, h2, h3, p { margin: 0; }
 :lang(hi) { line-height: 1.65; }
 :focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; }
 [hidden] { display: none !important; }
-html.floating-toolbar { --chrome-bottom: 56px; }
+html.floating-toolbar { --chrome-bottom: 56px; --deck-gap: max(var(--safe-bottom), 26px); }
 .sr-only { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .screen {
@@ -122,11 +124,11 @@ html.floating-toolbar { --chrome-bottom: 56px; }
   grid-template-rows: auto auto 1fr auto auto;
   gap: 0.6rem;
   overflow: hidden;
-  padding-bottom: calc(var(--bottom-gap) + 0.5rem);
+  padding-bottom: calc(var(--deck-gap) + 0.5rem);
 }
 .deck-head { position: relative; display: flex; align-items: center; justify-content: space-between; }
 .mini-mark { font: 400 1.6rem/1 var(--deco); color: var(--brass); }
-.head-actions { display: flex; gap: 0.35rem; }
+.head-actions { display: flex; align-items: center; gap: 0.35rem; }
 .icon-text {
   width: 44px; height: 44px;
   display: grid; place-items: center;
@@ -188,18 +190,20 @@ html.floating-toolbar { --chrome-bottom: 56px; }
 .card.entering { animation: enter 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 @keyframes enter { from { transform: translateY(14px) scale(0.95); opacity: 0.4; } }
 
-.card-image { position: relative; margin: 0; flex: 0 0 48%; min-height: 0; background: var(--velvet-deep); }
+/* The photo takes whatever the text does not need; the text gets at most 60% of the card. */
+.card-image { position: relative; margin: 0; flex: 1 1 0; min-height: 40%; background: var(--velvet-deep); }
 .card-image img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
 .card-image::after { content: ""; position: absolute; inset: auto 0 0; height: 40%; background: linear-gradient(transparent, var(--velvet)); }
 .badges { position: absolute; top: 0.75rem; left: 0.75rem; right: 0.75rem; display: flex; gap: 0.4rem; flex-wrap: wrap; }
 .badge { padding: 0.2rem 0.6rem; border-radius: 999px; background: rgba(28, 16, 41, 0.82); border: 1px solid var(--brass-dim); color: var(--brass); font-size: 0.78rem; font-weight: 500; }
 .badge.new { border-color: var(--orchid); color: var(--orchid); }
 
-.card-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.45rem; padding: 0.2rem 1.1rem 1.1rem; }
+.card-body { flex: 0 0 auto; max-height: 60%; min-height: 0; display: flex; flex-direction: column; gap: 0.45rem; padding: 0.2rem 1.1rem 1.1rem; overflow: hidden; }
+.card-body > * { flex-shrink: 0; } /* measured at full size by fitCard, never squashed */
 .card-meta { color: var(--lavender); font-size: 0.85rem; }
 .card-title { font-weight: 600; font-size: clamp(1.15rem, 5.4vw, 1.4rem); line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .card-summary { color: var(--lavender); font-size: 0.95rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.card-why { margin-top: auto; color: var(--brass); font-size: 0.875rem; display: flex; gap: 0.4rem; align-items: baseline; }
+.card-why { margin-top: 0.15rem; color: var(--brass); font-size: 0.875rem; display: flex; gap: 0.4rem; align-items: baseline; }
 .card-why::before { content: "✦"; font-size: 0.75rem; }
 
 .stamp {
@@ -213,7 +217,7 @@ html.floating-toolbar { --chrome-bottom: 56px; }
 .stamp-pass { right: 1rem; color: var(--rose); transform: rotate(12deg); }
 .stamp-skip { left: 50%; top: auto; bottom: 1.5rem; color: var(--orchid); transform: translateX(-50%); }
 
-.controls { display: flex; justify-content: center; align-items: center; gap: 1.6rem; padding-top: 0.4rem; }
+.controls { display: flex; justify-content: center; align-items: center; gap: clamp(0.9rem, 5vw, 1.5rem); padding-top: 0.4rem; }
 .round {
   display: grid; place-items: center;
   width: 64px; height: 64px; border-radius: 50%;
@@ -225,8 +229,10 @@ html.floating-toolbar { --chrome-bottom: 56px; }
 .round.pass { color: var(--rose); border-color: rgba(240, 139, 168, 0.5); }
 .round.like { color: var(--brass); border-color: rgba(217, 180, 106, 0.6); }
 .round.like svg { fill: currentColor; stroke: none; }
-.round.skip { width: 50px; height: 50px; color: var(--orchid); }
-.round.skip svg { width: 22px; height: 22px; }
+.round.skip, .round.save { width: 50px; height: 50px; }
+.round.skip { color: var(--orchid); }
+.round.save { color: var(--parchment); }
+.round.skip svg, .round.save svg { width: 22px; height: 22px; }
 .round:disabled { opacity: 0.4; }
 .tally { text-align: center; color: var(--lavender); font-size: 0.8rem; min-height: 1.2em; }
 
@@ -236,7 +242,7 @@ html.floating-toolbar { --chrome-bottom: 56px; }
 
 .hint { position: fixed; inset: 0; z-index: 40; display: grid; place-items: end center; padding: 1rem; background: rgba(16, 8, 26, 0.72); }
 .hint-card {
-  width: min(100%, 440px); margin-bottom: calc(var(--bottom-gap) + 0.5rem);
+  width: min(100%, 440px); margin-bottom: calc(var(--deck-gap) + 0.5rem);
   padding: 1.3rem 1.2rem 1.2rem; background: var(--velvet); border: 1px solid var(--brass-dim); border-radius: 6px;
 }
 .hint-card h2 { font: 400 1.5rem/1.1 var(--deco); color: var(--brass); margin-bottom: 0.9rem; }
@@ -248,6 +254,8 @@ html.floating-toolbar { --chrome-bottom: 56px; }
 .hint-icon.pass { color: var(--rose); }
 .hint-icon.skip { color: var(--orchid); }
 .hint-icon.tap { color: var(--parchment); font-size: 0.7rem; }
+.hint-icon.save { color: var(--parchment); }
+.hint-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 
 .sheet-scrim { position: fixed; inset: 0; z-index: 50; background: rgba(16, 8, 26, 0.7); }
 .sheet {
@@ -255,15 +263,12 @@ html.floating-toolbar { --chrome-bottom: 56px; }
   width: min(100%, 520px); max-height: calc(100dvh - var(--safe-top) - 2.5rem); overflow-y: auto; overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   background: var(--velvet); border: 1px solid var(--rule); border-bottom: 0; border-radius: 14px 14px 0 0;
-  padding-bottom: calc(var(--bottom-gap) + 1.2rem);
+  padding-bottom: calc(var(--deck-gap) + 1.5rem);
   animation: rise 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
   will-change: transform;
 }
-.sheet.dragging { animation: none; transition: none; }
-.sheet.settling { transition: transform 320ms cubic-bezier(0.2, 0.9, 0.25, 1); }
 .sheet.closing { transition: transform var(--close-ms, 240ms) cubic-bezier(0.3, 0.4, 0.6, 1); pointer-events: none; }
 .sheet-scrim { transition: opacity 200ms; }
-.sheet-scrim.dragging { transition: none; }
 @keyframes rise { from { transform: translateY(40%); opacity: 0.6; } }
 /* The grab handle says the sheet can be pulled down. */
 .sheet-grab { position: sticky; top: 0; z-index: 3; height: 0; display: flex; justify-content: center; }
@@ -282,6 +287,30 @@ html.floating-toolbar { --chrome-bottom: 56px; }
 .bar-track i { display: block; height: 100%; background: var(--brass); }
 .bar output { text-align: right; color: var(--parchment); font-variant-numeric: tabular-nums; }
 .read-link { display: grid; place-items: center; text-decoration: none; }
+.sheet-actions { display: flex; gap: 0.6rem; }
+.sheet-actions .primary { flex: 1; }
+.save-toggle {
+  flex: none; min-width: 6rem; min-height: 52px; padding: 0 1rem; cursor: pointer;
+  border: 1px solid var(--brass-dim); border-radius: 4px; background: none; color: var(--brass); font-weight: 500;
+}
+.save-toggle[aria-pressed="true"] { background: rgba(217, 180, 106, 0.16); border-color: var(--brass); }
+
+/* Saved stories */
+.saved h2 { margin-top: 1.8rem; }
+.saved-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.9rem; }
+.saved-item { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; gap: 0.8rem; align-items: start; }
+.saved-item img { width: 84px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 4px; background: var(--velvet-deep); }
+.saved-title { display: block; color: var(--parchment); text-decoration: none; font-weight: 500; line-height: 1.3; }
+.saved-item .remove { border: 0; background: none; color: var(--lavender); font-size: 0.85rem; padding: 0.4rem 0.2rem; min-height: 44px; cursor: pointer; }
+.saved-empty { color: var(--lavender); }
+
+/* A break from habits */
+.break-toggle {
+  min-height: 40px; padding: 0 0.85rem; border-radius: 999px; cursor: pointer; white-space: nowrap;
+  border: 1px solid var(--brass-dim); background: var(--velvet-deep); color: var(--brass); font-size: 0.85rem; font-weight: 500;
+}
+.break-toggle[aria-pressed="true"] { border-color: var(--orchid); color: var(--orchid); background: rgba(197, 139, 234, 0.12); }
+.on-break .learning-label { color: var(--orchid); }
 
 @media (prefers-reduced-motion: reduce) {
   .card.settling, .card.leaving { transition-duration: 1ms; }
@@ -291,20 +320,17 @@ html.floating-toolbar { --chrome-bottom: 56px; }
 /* Short screens: small phones, or a phone with browser bars showing. */
 @media (max-height: 760px) {
   .deck-screen { gap: 0.45rem; }
-  .card-image { flex-basis: 42%; }
   .card-title { -webkit-line-clamp: 3; }
   .card-summary { -webkit-line-clamp: 2; }
   .round { width: 58px; height: 58px; }
-  .round.skip { width: 46px; height: 46px; }
+  .round.skip, .round.save { width: 46px; height: 46px; }
   .controls { padding-top: 0.2rem; }
 }
 @media (max-height: 640px) {
   .learning-label, .tally { display: none; }
-  .card-image { flex-basis: 40%; }
-  .card-summary { display: none; }
   .card-body { padding-bottom: 0.8rem; }
   .round { width: 52px; height: 52px; }
-  .round.skip { width: 42px; height: 42px; }
+  .round.skip, .round.save { width: 42px; height: 42px; }
   .round svg { width: 24px; height: 24px; }
   .mini-mark { font-size: 1.35rem; }
   .icon-text { width: 40px; height: 40px; }
@@ -313,8 +339,11 @@ html.floating-toolbar { --chrome-bottom: 56px; }
   .sheet-image { aspect-ratio: 2.2 / 1; }
   .sheet-inner { gap: 0.6rem; }
 }
+@media (max-width: 370px) {
+  .break-toggle { padding: 0 0.6rem; font-size: 0.78rem; }
+  .mini-mark { font-size: 1.4rem; }
+}
 @media (max-width: 350px) {
-  .controls { gap: 1.1rem; }
   .card-title { font-size: 1.08rem; }
 }
 @media (min-width: 700px) {

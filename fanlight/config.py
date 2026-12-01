@@ -82,6 +82,9 @@ class RankingConfig:
     hide_seen: bool = False
     #: Only rank stories that have an image.
     require_image: bool = False
+    #: A break from the reader's habits: popular, fresh stories from categories
+    #: they do not usually read, ranked without their personal signals.
+    break_from_habits: bool = False
     #: How many top-scoring candidates the diversity re-ranker may choose from.
     pool_size: int = 400
     #: Look-back window (in feed positions) for category/source repetition.
@@ -107,7 +110,7 @@ class RankingConfig:
                 raise ValueError(f"unknown ranking option '{key}'")
             if key == "weights":
                 changes[key] = Weights.from_mapping({**self.weights.as_dict(), **dict(value)})
-            elif key in ("hide_read", "hide_seen", "require_image"):
+            elif key in ("hide_read", "hide_seen", "require_image", "break_from_habits"):
                 changes[key] = bool(value)
             elif key == "max_age_days":
                 if value is not None and float(value) <= 0:
@@ -130,6 +133,7 @@ class RankingConfig:
             "hide_read": self.hide_read,
             "hide_seen": self.hide_seen,
             "require_image": self.require_image,
+            "break_from_habits": self.break_from_habits,
             "max_age_days": self.max_age_days,
         }
 
