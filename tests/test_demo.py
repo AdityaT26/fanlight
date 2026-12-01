@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import itertools
 import time
 
 import httpx
@@ -241,3 +242,41 @@ def test_demo_page_is_served(engine):
     assert page.status_code == 200 and "/static/demo.js" in page.text
     assert client.get("/static/demo.js").status_code == 200
     assert 'href="/demo"' in client.get("/").text
+
+
+def _deal(engine, reader_id, cards, choose):
+    """Play the deck: take the top card, act on it, repeat. Returns first categories."""
+    seen = []
+    for _ in range(cards):
+        top = engine.feed(reader_id, k=8, overrides={"hide_seen": True, "diversity": 0.6})["items"][0]
+        category = top["categories"][0]["name"]
+        seen.append(category)
+        engine.record(reader_id, [(top["id"], "view"), (top["id"], choose(category))])
+    return seen
+
+
+def test_deck_varies_topics_but_follows_the_swipes(engine):
+    index = engine.index
+    keys = [key_of(index, name) for name in ("Business", "Sports", "World News")]
+    liked_all = _deal(engine, engine.create_reader("a", ["english"], keys).id, 16, lambda c: "like")
+    longest = max(len(list(run)) for _, run in itertools.groupby(liked_all))
+    assert longest <= 3 and len(set(liked_all)) >= 3  # a few likes do not lock the deck onto one topic
+
+    picky = _deal(
+        engine,
+        engine.create_reader("b", ["english"], keys).id,
+        20,
+        lambda c: "like" if c == "Sports" else "hide",
+    )
+    assert picky[10:].count("Sports") >= 6  # but it does learn
+
+
+def test_deck_spaces_discovery_slots_across_the_session(engine):
+    keys = [key_of(engine.index, "Business")]
+    reader_id = engine.create_reader("c", ["english"], keys).id
+    found = []
+    for _ in range(25):
+        top = engine.feed(reader_id, k=4, overrides={"hide_seen": True})["items"][0]
+        found.append(top["discovery"])
+        engine.record(reader_id, [(top["id"], "view")])
+    assert 2 <= sum(found) <= 3  # about one card in ten, not one per request

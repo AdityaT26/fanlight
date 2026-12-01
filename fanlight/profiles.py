@@ -81,6 +81,8 @@ class ProfileState:
     learned_categories: np.ndarray
     positives: int
     negatives: int
+    #: Stories in the order they were first shown (impressions), oldest first.
+    shown: list[int] = field(default_factory=list)
 
     @property
     def content_confidence(self) -> float:
@@ -156,6 +158,7 @@ def build_state(
     pos_src = np.zeros(n_sources)
     exposure = np.zeros(n_categories)
     views: dict[int, int] = {}
+    shown: list[int] = []  # first impressions, oldest first
     read: set[int] = set()
     hidden: set[int] = set()
     pos_rows: dict[int, float] = {}
@@ -168,6 +171,8 @@ def build_state(
         if i is None or weight is None:
             continue
         if event.action == "view":
+            if i not in views:
+                shown.append(i)
             views[i] = views.get(i, 0) + 1
             exposure += index.category_matrix[i]
             continue
@@ -208,6 +213,7 @@ def build_state(
         category_exposure=exposure,
         content_vector=content_vector,
         views=views,
+        shown=shown,
         read=read,
         hidden=hidden,
         learned_categories=pos_cat,

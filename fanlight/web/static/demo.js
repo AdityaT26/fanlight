@@ -5,6 +5,9 @@
 
 const DEMO_FLAG = "fanlight:demo";
 const BATCH = 8; // stories per ranking request
+// One story at a time needs more variety than a 20-story page (the app's default is 0.25),
+// or a couple of likes lock the deck onto one topic.
+const DECK_VARIETY = 0.6;
 const PRELOAD = 4; // images fetched ahead of time
 const HEAD_WAIT_MS = 1500; // how long the top-ranked story may keep the deck waiting for its image
 const LANGUAGE_NAMES = { english: "English", hindi: "हिन्दी" };
@@ -210,7 +213,7 @@ const candidates = () => S.ranking.filter((it) => !S.shown.has(it.id) && !S.brok
 async function refill() {
   const seq = ++S.seq;
   const data = await api(
-    `/api/readers/${encodeURIComponent(S.readerId)}/feed?k=${BATCH}&hide_seen=true&require_image=true`,
+    `/api/readers/${encodeURIComponent(S.readerId)}/feed?k=${BATCH}&hide_seen=true&require_image=true&diversity=${DECK_VARIETY}`,
   );
   if (seq !== S.seq) return; // a newer ranking is already on its way
   S.ranking = data.items;

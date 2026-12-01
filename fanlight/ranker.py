@@ -266,16 +266,34 @@ class Ranker:
         discoverable: np.ndarray,
         k: int,
         config: RankingConfig,
+        history: np.ndarray | None = None,
+        offset: int = 0,
     ) -> list[tuple[int, bool]]:
-        """Greedy pick of ``k`` pool positions; returns (position, is_discovery)."""
+        """Greedy pick of ``k`` pool positions; returns (position, is_discovery).
+
+        ``history`` (article indices, oldest first) are stories the reader has just
+        been shown, so a feed that continues them (the swipe deck) treats them as
+        the slots above its first one. ``offset`` is how many slots came before,
+        which keeps discovery slots evenly spaced across the whole session.
+        """
         index = self.index
         k = min(k, len(pool))
         if k == 0:
             return []
         trade = MAX_LAMBDA * config.diversity
-        reserved = discovery_slots(k, config.discovery) if discoverable.any() else set()
+        reserved: set[int] = set()
+        if discoverable.any():
+            reserved = {s - offset for s in discovery_slots(offset + k, config.discovery) if s >= offset}
         if trade <= 0 and not reserved:
             return [(int(p), False) for p in np.argsort(-scores, kind="stable")[:k]]
+
+        past = np.asarray(history if history is not None else [], dtype=np.int64)[-config.repeat_window :]
+        n_past = len(past)
+        if n_past:  # shown stories go in front, already chosen
+            pool = np.concatenate([past, pool])
+            scores = np.concatenate([np.zeros(n_past), scores])
+            discovery = np.concatenate([np.zeros(n_past), discovery])
+            discoverable = np.concatenate([np.zeros(n_past, dtype=bool), discoverable])
 
         vectors = index.matrix[pool]
         similarity = np.clip((vectors @ vectors.T).toarray(), 0.0, 1.0)
@@ -286,9 +304,10 @@ class Ranker:
 
         window = config.repeat_window
         decay = np.linspace(1.0, 1.0 / window, window)  # the slot just above matters most
-        chosen: list[tuple[int, bool]] = []
+        chosen: list[tuple[int, bool]] = [(p, False) for p in range(n_past)]
         available = np.ones(len(pool), dtype=bool)
-        text_redundancy = np.zeros(len(pool))
+        available[:n_past] = False
+        text_redundancy = similarity[:n_past].max(axis=0) if n_past else np.zeros(len(pool))
         discovered = np.zeros(len(pool))  # shares a category with an earlier discovery
         for slot in range(k):
             pick = -1
@@ -316,7 +335,7 @@ class Ranker:
             chosen.append((pick, is_discovery))
             available[pick] = False
             text_redundancy = np.maximum(text_redundancy, similarity[pick])
-        return chosen
+        return [(p - n_past, d) for p, d in chosen[n_past:]]
 
     # ------------------------------------------------------------------ #
     # Public API
@@ -331,7 +350,12 @@ class Ranker:
         now: float | None = None,
         state: ProfileState | None = None,
     ) -> RankedFeed:
-        """Return the top ``k`` stories for ``profile``."""
+        """Return the top ``k`` stories for ``profile``.
+
+        With ``config.hide_seen`` the feed continues from what the reader has been
+        shown: seen stories drop out, and the most recently shown ones count as the
+        slots above this feed for variety and discovery.
+        """
         started = time.perf_counter()
         config = config or self.config
         index = self.index
@@ -354,7 +378,12 @@ class Ranker:
         else:
             discoverable = np.zeros(len(pool), dtype=bool)
 
-        picks = self._select(pool, table.score[pool], table.discovery[pool], discoverable, k, config)
+        history, offset = None, 0
+        if config.hide_seen and state.shown:
+            history, offset = np.asarray(state.shown, dtype=np.int64), len(state.shown)
+        picks = self._select(
+            pool, table.score[pool], table.discovery[pool], discoverable, k, config, history, offset
+        )
         items = []
         for rank, (position, is_discovery) in enumerate(picks, start=1):
             i = int(pool[position])
