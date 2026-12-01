@@ -77,6 +77,11 @@ class RankingConfig:
     discovery: float = 0.10
     #: Drop stories the reader already opened, liked or saved.
     hide_read: bool = True
+    #: Also drop stories the reader has been shown, and other outlets' copies of
+    #: anything they have seen or read. The swipe deck uses this: every card is new.
+    hide_seen: bool = False
+    #: Only rank stories that have an image.
+    require_image: bool = False
     #: How many top-scoring candidates the diversity re-ranker may choose from.
     pool_size: int = 400
     #: Look-back window (in feed positions) for category/source repetition.
@@ -102,7 +107,7 @@ class RankingConfig:
                 raise ValueError(f"unknown ranking option '{key}'")
             if key == "weights":
                 changes[key] = Weights.from_mapping({**self.weights.as_dict(), **dict(value)})
-            elif key == "hide_read":
+            elif key in ("hide_read", "hide_seen", "require_image"):
                 changes[key] = bool(value)
             elif key == "max_age_days":
                 if value is not None and float(value) <= 0:
@@ -123,6 +128,8 @@ class RankingConfig:
             "diversity": self.diversity,
             "discovery": self.discovery,
             "hide_read": self.hide_read,
+            "hide_seen": self.hide_seen,
+            "require_image": self.require_image,
             "max_age_days": self.max_age_days,
         }
 

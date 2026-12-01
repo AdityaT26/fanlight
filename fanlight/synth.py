@@ -478,7 +478,7 @@ def make_raw(n_articles: int = 400, n_users: int = 40, seed: int = 7, now: datet
             "title": title,
             "body": body,
             "body_short": summary or body.split(". ")[0].rstrip(".") + ".",
-            "thumbnail_url": None,
+            "thumbnail_url": f"art:{serial}",
             "thumbnail_type": None,
             "author_name": "",
             "link": f"{outlet['source_url']}/story/{serial}",

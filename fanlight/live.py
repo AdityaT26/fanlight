@@ -6,12 +6,13 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
 
-from .feeds import FeedConfig, fetch_all, reference_rows
+from .feeds import FeedConfig, fetch_all, fetch_page_image, make_client, reference_rows
 from .ingest import RawData
 from .store import Store
 
@@ -99,6 +100,28 @@ class LiveNews:
             log.info("Feed refresh: %s", report.summary())
             return report
 
+    def find_images(self, limit: int = 300, workers: int = 8) -> int:
+        """Look up the share image of stories whose feed gave none. Returns images found.
+
+        Each story is looked up once; the result (even "none") is stored, so a
+        refresh only spends requests on stories it has not seen before.
+        """
+        since = time.time() - self.retention_days * 86_400.0
+        missing = self.store.live_missing_images(since, limit)
+        if not missing:
+            return 0
+        client = self.client_factory() if self.client_factory else make_client(timeout=8.0)
+        try:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                urls = list(pool.map(lambda row: fetch_page_image(row[1], client), missing))
+        finally:
+            client.close()
+        added = self.store.set_live_images(
+            {article_id: url for (article_id, _), url in zip(missing, urls, strict=True)}
+        )
+        log.info("Story images: looked up %d, found %d", len(missing), added)
+        return added
+
     def raw(self) -> RawData:
         """Everything in the retention window, in the dataset's raw shape."""
         since = time.time() - self.retention_days * 86_400.0
@@ -147,13 +170,26 @@ class Refresher(threading.Thread):
         self.rebuilds = 0
 
     def run(self) -> None:
+        self.add_images()  # stories fetched at startup are served before their images are found
         while not self._stop.wait(self.interval):
             self.tick()
+
+    def add_images(self) -> int:
+        try:
+            added = self.live.find_images()
+            if added:
+                self.on_update(self.live.raw())
+                self.rebuilds += 1
+            return added
+        except Exception:
+            log.exception("Image lookup failed")
+            return 0
 
     def tick(self) -> RefreshReport | None:
         try:
             report = self.live.refresh()
-            if report.new or report.pruned:
+            added = self.live.find_images() if report.new else 0
+            if report.new or report.pruned or added:
                 self.on_update(self.live.raw())
                 self.rebuilds += 1
             return report

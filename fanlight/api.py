@@ -7,13 +7,14 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import __version__
 from .config import SIGNALS
 from .engine import Engine, UnknownReader
+from .images import ImageError, ImageProxy, cover_svg
 
 log = logging.getLogger("fanlight")
 
@@ -52,6 +53,8 @@ def create_app(engine: Engine) -> FastAPI:
         redoc_url=None,
     )
     app.state.engine = engine
+    images = ImageProxy()
+    app.state.images = images
 
     @app.exception_handler(UnknownReader)
     async def _unknown(_: Request, exc: UnknownReader) -> JSONResponse:
@@ -113,6 +116,8 @@ def create_app(engine: Engine) -> FastAPI:
         discovery: Annotated[float | None, Query(ge=0, le=0.5)] = None,
         half_life_hours: Annotated[float | None, Query(ge=1, le=2160)] = None,
         hide_read: bool | None = None,
+        hide_seen: bool | None = None,
+        require_image: bool | None = None,
         w_category: Annotated[float | None, Query(ge=0, le=10)] = None,
         w_tags: Annotated[float | None, Query(ge=0, le=10)] = None,
         w_content: Annotated[float | None, Query(ge=0, le=10)] = None,
@@ -127,6 +132,8 @@ def create_app(engine: Engine) -> FastAPI:
             "discovery": discovery,
             "half_life_hours": half_life_hours,
             "hide_read": hide_read,
+            "hide_seen": hide_seen,
+            "require_image": require_image,
         }
         if weights:
             overrides["weights"] = weights
@@ -158,6 +165,22 @@ def create_app(engine: Engine) -> FastAPI:
             raise HTTPException(404, f"No article with id {article_id!r}")
         return engine.article_json(i)
 
+    @app.get("/api/articles/{article_id}/image")
+    def article_image(article_id: str) -> Response:
+        """The story's image, fetched once and cached (or drawn, for synthetic stories)."""
+        found = engine.image_of(article_id)
+        if found is None:
+            raise HTTPException(404, f"No image for article {article_id!r}")
+        url, category = found
+        cache = {"Cache-Control": "public, max-age=86400, immutable"}
+        if url.startswith("art:"):
+            return Response(cover_svg(article_id, category), media_type="image/svg+xml", headers=cache)
+        try:
+            body, kind = images.get(url)
+        except ImageError as exc:
+            raise HTTPException(502, f"Image unavailable: {exc}") from exc
+        return Response(body, media_type=kind, headers=cache)
+
     # ------------------------------------------------------------------ #
     # Web app
     # ------------------------------------------------------------------ #
@@ -167,6 +190,10 @@ def create_app(engine: Engine) -> FastAPI:
     @app.get("/", include_in_schema=False)
     def home() -> FileResponse:
         return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/demo", include_in_schema=False)
+    def demo() -> FileResponse:
+        return FileResponse(STATIC / "demo.html", headers={"Cache-Control": "no-cache"})
 
     @app.get("/manifest.webmanifest", include_in_schema=False)
     def manifest() -> FileResponse:

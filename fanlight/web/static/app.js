@@ -488,16 +488,16 @@ function storyNode(item, position) {
 
   $(".reasons", node).append(...item.reasons.map((r) => el("li", { text: r })));
 
-  if (position > 0 && item.image) {
+  if (position > 0 && item.image_url) {
     // Publisher thumbnails, toned to the palette; a broken image just disappears.
-    const thumb = el("img", { class: "thumb", src: item.image, alt: "", loading: "lazy", referrerpolicy: "no-referrer",
+    const thumb = el("img", { class: "thumb", src: item.image_url, alt: "", loading: "lazy", referrerpolicy: "no-referrer",
       onerror: (e) => { e.target.remove(); node.classList.remove("has-thumb"); } });
     node.classList.add("has-thumb");
     $(".story-body", node).prepend(thumb);
   }
-  if (position === 0 && item.image) {
+  if (position === 0 && item.image_url) {
     const figure = el("figure", { class: "lead-figure" },
-      el("img", { src: item.image, alt: "", loading: "lazy", referrerpolicy: "no-referrer", onerror: (e) => e.target.closest("figure").remove() }));
+      el("img", { src: item.image_url, alt: "", loading: "lazy", referrerpolicy: "no-referrer", onerror: (e) => e.target.closest("figure").remove() }));
     $(".meta", node).after(figure);
   }
 

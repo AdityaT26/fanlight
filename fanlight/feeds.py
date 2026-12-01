@@ -19,9 +19,10 @@ from collections.abc import Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from html import unescape
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 import feedparser
 import httpx
@@ -242,8 +243,70 @@ def _entry_image(entry: Mapping[str, Any]) -> str | None:
         candidates.append(match.group(1))
     for url in candidates:
         if isinstance(url, str) and url.startswith(("http://", "https://")):
-            return url
+            return upgrade_image(url)
     return None
+
+
+#: Publishers whose feed thumbnails are small renditions of a larger image.
+_SMALL_RENDITIONS = (
+    (re.compile(r"(ichef\.bbci\.co\.uk/(?:ace|news)/(?:standard|ws))/\d{2,4}/"), r"\1/800/"),
+)
+
+
+def upgrade_image(url: str) -> str:
+    """Ask for a card-sized rendition where the publisher's URL says how big the image is."""
+    for pattern, replacement in _SMALL_RENDITIONS:
+        url = pattern.sub(replacement, url, count=1)
+    return url
+
+
+_META_IMAGE = re.compile(
+    r"<meta\b[^>]*?(?:property|name)\s*=\s*[\"'](?:og:image(?::secure_url|:url)?|twitter:image(?::src)?)[\"'][^>]*>",
+    re.IGNORECASE,
+)
+_CONTENT = re.compile(r"\bcontent\s*=\s*[\"']([^\"']+)[\"']", re.IGNORECASE)
+_LINK_IMAGE = re.compile(r"<link\b[^>]*?rel\s*=\s*[\"']image_src[\"'][^>]*>", re.IGNORECASE)
+_HREF = re.compile(r"\bhref\s*=\s*[\"']([^\"']+)[\"']", re.IGNORECASE)
+#: Read at most this much of an article page: the image tags live in <head>.
+PAGE_BYTES = 400_000
+
+
+def page_image(html: str, base: str) -> str | None:
+    """The share image a publisher declares for a page (og:image, twitter:image, image_src)."""
+    found: list[str] = []
+    for tag in _META_IMAGE.findall(html):
+        match = _CONTENT.search(tag)
+        if match:
+            found.append(match.group(1))
+    for tag in _LINK_IMAGE.findall(html):
+        match = _HREF.search(tag)
+        if match:
+            found.append(match.group(1))
+    for candidate in found:
+        url = urljoin(base, unescape(candidate.strip()))
+        if url.startswith(("http://", "https://")) and not re.search(
+            r"(logo|placeholder|default)[^/]*$", url, re.I
+        ):
+            return upgrade_image(url)
+    return None
+
+
+def fetch_page_image(url: str, client: httpx.Client) -> str | None:
+    """Fetch the start of an article page and read its share image. Never raises."""
+    try:
+        with client.stream("GET", url, headers={"Accept": "text/html,application/xhtml+xml"}) as response:
+            if response.status_code >= 400 or "html" not in response.headers.get("content-type", "html"):
+                return None
+            chunks, size = [], 0
+            for chunk in response.iter_bytes():
+                chunks.append(chunk)
+                size += len(chunk)
+                if size >= PAGE_BYTES or b"</head>" in chunk:
+                    break
+            html = b"".join(chunks).decode(response.encoding or "utf-8", errors="replace")
+            return page_image(html, str(response.url))
+    except (httpx.HTTPError, ValueError, UnicodeError):
+        return None
 
 
 def parse_feed(content: bytes, feed: FeedConfig, fetched_at: float | None = None) -> list[dict[str, Any]]:

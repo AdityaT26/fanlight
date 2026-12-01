@@ -133,6 +133,7 @@ class Ranker:
         self.index = index
         self.config = config or RankingConfig()
         self._prominent_cut = float(np.percentile(index.source_quality, 75)) if index.size else 1.0
+        self.has_image = np.array([bool(a.image) for a in index.corpus.articles], dtype=bool)
 
     # ------------------------------------------------------------------ #
     # Steps 1 + 2: signals and fusion
@@ -172,6 +173,11 @@ class Ranker:
             eligible[list(state.hidden)] = False
         if config.hide_read and state.read:
             eligible[list(state.read)] = False
+        if config.hide_seen and (state.views or state.read):
+            seen = np.fromiter(set(state.views) | state.read, dtype=np.int64)
+            eligible &= ~np.isin(index.story, index.story[seen])
+        if config.require_image:
+            eligible &= self.has_image
         if config.max_age_days is not None:
             recent = eligible & (index.published >= index.as_of - config.max_age_days * 86_400.0)
             # A quiet corpus (or a narrow filter) should not produce an empty feed.

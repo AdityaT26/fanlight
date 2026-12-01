@@ -260,6 +260,8 @@ def _build_sources(*collections: Iterable[Mapping[str, Any]]) -> tuple[dict[str,
 
 def _image(row: Mapping[str, Any]) -> str | None:
     url = row.get("thumbnail_url")
+    if isinstance(url, str) and url.startswith("art:"):
+        return url  # generated cover for synthetic stories, drawn by the API
     if not isinstance(url, str) or not url.startswith(("http://", "https://")):
         return None
     if _VIDEO.search(url):

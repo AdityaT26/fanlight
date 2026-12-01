@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#1C1029">
   <meta name="description" content="Fanlight ranks the day's news for each reader and shows why every story is where it is.">
   <title>Fanlight</title>
+  <script>try { if (localStorage.getItem("fanlight:demo") === "1") location.replace("/demo"); } catch (e) {}</script>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="preload" href="/static/fonts/limelight-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -20,6 +21,7 @@
     <svg class="fan" viewBox="0 0 600 170" aria-hidden="true" preserveAspectRatio="xMidYMax meet">
       <g class="rays"></g>
     </svg>
+    <a class="demo-switch" href="/demo">Demo mode</a>
     <h1 class="wordmark">Fanlight</h1>
     <p class="edition" id="edition">Loading the edition</p>
   </header>

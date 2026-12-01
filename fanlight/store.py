@@ -11,7 +11,7 @@ import secrets
 import sqlite3
 import threading
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -227,6 +227,40 @@ class Store:
                 "SELECT data FROM live_articles WHERE published >= ? ORDER BY published", (since,)
             ).fetchall()
         return [json.loads(row["data"]) for row in rows]
+
+    def live_missing_images(self, since: float = 0.0, limit: int = 200) -> list[tuple[str, str]]:
+        """(id, link) of recent stories with no image that nobody has looked for yet, newest first."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT id, data FROM live_articles WHERE published >= ? ORDER BY published DESC", (since,)
+            ).fetchall()
+        missing = []
+        for row in rows:
+            data = json.loads(row["data"])
+            if not data.get("thumbnail_url") and not data.get("image_checked") and data.get("link"):
+                missing.append((row["id"], data["link"]))
+                if len(missing) >= limit:
+                    break
+        return missing
+
+    def set_live_images(self, found: Mapping[str, str | None]) -> int:
+        """Record the result of an image lookup (None: looked, found nothing). Returns images added."""
+        added = 0
+        with self._tx() as conn:
+            for article_id, url in found.items():
+                row = conn.execute("SELECT data FROM live_articles WHERE id = ?", (article_id,)).fetchone()
+                if row is None:
+                    continue
+                data = json.loads(row["data"])
+                data["image_checked"] = True
+                if url:
+                    data["thumbnail_url"] = url
+                    added += 1
+                conn.execute(
+                    "UPDATE live_articles SET data = ? WHERE id = ?",
+                    (json.dumps(data, ensure_ascii=False), article_id),
+                )
+        return added
 
     def live_count(self) -> int:
         with self._lock:

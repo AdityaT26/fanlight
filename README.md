@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/tests-100%20passing-D9B46A" alt="100 tests passing">
+  <img src="https://img.shields.io/badge/tests-112%20passing-D9B46A" alt="112 tests passing">
   <img src="https://img.shields.io/badge/licence-MIT-D9B46A" alt="MIT licence">
   <img src="https://img.shields.io/badge/python-3.10%2B-6B4B94" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/API-FastAPI-6B4B94" alt="FastAPI">
@@ -125,6 +125,21 @@ The text index keeps Devanagari words whole (the usual tokenizers split them at 
 On small screens the feed goes single column and the reader, tuning and feed-shape panels become bottom sheets.
 
 <p align="center"><img src="docs/screens/phone.png" alt="Phone layout: feed, explanation and the reader sheet" width="100%"></p>
+
+## Demo mode
+
+Open `/demo` on a phone, or tap **Demo mode** at the top of the app. It starts a brand-new reader: pick a language and a few topics, then swipe.
+
+- **Right** to like. Fanlight shows more like it.
+- **Left** for not interested. It backs off the topic and the story.
+- **Up** to move on without a vote.
+- **Tap** a card to see why it is there, with the score broken down by signal, and to read it at the publisher.
+
+Each swipe is logged as an event, and the next card comes from a fresh ranking by the same engine that serves the main feed, with seen stories (and other outlets' copies of them) taken out. The strip at the top shows what the engine currently believes you like. Only stories with an image are dealt: the feed's own image, or else the share image the article page declares, looked up once when the story arrives. The server proxies and caches images, so publishers never see the reader. Demo mode stays on for that browser until you choose **Exit demo mode**, and **Start over** hands the phone to the next person with a clean slate.
+
+### Run it on Hugging Face Spaces
+
+[`deploy/huggingface`](deploy/huggingface) holds a two-file Space that builds the latest `main` from GitHub and serves live news on a free CPU Space. Create a Docker Space, add those two files, and the app is at `https://<user>-fanlight.hf.space`, with the demo at `/demo`.
 
 ## Quick start
 
@@ -260,10 +275,12 @@ fanlight/
   store.py        SQLite readers and event log
   engine.py       wires it together for the CLI and the API
   evaluation.py   simulated readers and baselines
+  images.py       caching image proxy, drawn covers for synthetic stories
   synth.py        synthetic newsroom for tests and --demo
   api.py, cli.py  FastAPI app and command line
-  web/static/     the web app: plain HTML, CSS and JavaScript, fonts self-hosted
-tests/            100 tests: live feeds against a local feed server, browser tests at desktop and phone sizes
+  web/static/     the web app and the swipe demo: plain HTML, CSS and JavaScript, fonts self-hosted
+deploy/           Hugging Face Space
+tests/            112 tests: live feeds against a local feed server, browser tests at desktop and phone sizes
 ```
 
 ## Development

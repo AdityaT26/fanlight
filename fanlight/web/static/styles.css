@@ -83,6 +83,14 @@ p { margin: 0; }
   content: ""; position: absolute; left: 0; right: 0; bottom: -5px;
   border-bottom: 1px solid var(--brass-dim);
 }
+.demo-switch {
+  position: absolute; top: 0.9rem; right: var(--gap); z-index: 2;
+  padding: 0.45rem 0.9rem; min-height: 40px; display: inline-flex; align-items: center;
+  border: 1px solid var(--brass-dim); border-radius: 999px;
+  color: var(--brass); text-decoration: none; font-size: var(--t-sm); font-weight: 500;
+  background: rgba(28, 16, 41, 0.6);
+}
+.demo-switch:hover { border-color: var(--brass); }
 .fan {
   display: block;
   width: min(560px, 92vw);
@@ -431,6 +439,7 @@ input[type="range"]::-moz-range-thumb { width: 11px; height: 11px; background: v
 @media (max-width: 760px) {
   :root { --dock-h: calc(58px + env(safe-area-inset-bottom)); --step: 8px; }
   .masthead { padding: .9rem 1rem 1.1rem; }
+  .demo-switch { top: .6rem; right: .7rem; font-size: var(--t-xs); }
   .fan { margin-bottom: -1.5rem; }
   .edition { font-size: var(--t-xs); }
   .layout { display: block; padding: 1.1rem 1rem 2rem; }

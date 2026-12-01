@@ -428,6 +428,7 @@ class Engine:
             "summary": article.summary,
             "url": article.url,
             "image": article.image,
+            "image_url": f"/api/articles/{article.id}/image" if article.image else None,
             "language": article.language,
             "published": article.published.astimezone(timezone.utc).isoformat().replace("+00:00", "Z"),
             "age_hours": round(float(age_hours), 1),
@@ -437,6 +438,23 @@ class Engine:
             "sentiment": article.sentiment,
             "coverage": int(self.index.coverage[i]),
         }
+
+    @_locked
+    def image_of(self, article_id: str) -> tuple[str, str] | None:
+        """(image URL, first category name) of a story, or None."""
+        i = self.index.position.get(article_id)
+        if i is None:
+            return None
+        article = self.index.article(i)
+        if not article.image:
+            return None
+        categories = self.index.corpus.categories
+        name = (
+            categories[article.categories[0]].name
+            if article.categories and article.categories[0] in categories
+            else "News"
+        )
+        return article.image, name
 
     # ------------------------------------------------------------------ #
     # Metadata

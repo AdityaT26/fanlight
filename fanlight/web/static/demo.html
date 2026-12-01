@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1C1029">
+  <meta name="description" content="Fanlight demo: pick your topics, swipe through today's news and watch the ranking learn.">
+  <title>Fanlight demo</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="/static/fonts/limelight-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/jost-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/demo.css">
+  <script src="/static/demo.js" defer></script>
+</head>
+<body>
+  <!-- Step 1: pick topics -->
+  <section class="screen welcome" id="welcome" aria-labelledby="welcome-title">
+    <svg class="sunrise" viewBox="0 0 400 150" aria-hidden="true" preserveAspectRatio="xMidYMax meet"><g class="rays"></g></svg>
+    <h1 class="wordmark" id="welcome-title">Fanlight</h1>
+    <p class="lede">Today's news, ranked for you. Swipe through it and watch the ranking learn what you like.</p>
+
+    <form id="setup" class="setup" novalidate>
+      <fieldset>
+        <legend>Read in</legend>
+        <div class="chips" id="languages"></div>
+      </fieldset>
+      <fieldset>
+        <legend>What do you follow? <span class="count" id="topic-count"></span></legend>
+        <div class="chips" id="topics" aria-busy="true"></div>
+      </fieldset>
+      <p class="form-note" id="setup-note" role="status"></p>
+      <button class="primary" type="submit" id="start" disabled>Pick at least one topic</button>
+    </form>
+    <a class="quiet-link" href="/" id="exit-welcome">Exit demo mode</a>
+  </section>
+
+  <!-- Step 2: swipe -->
+  <section class="screen deck-screen" id="deck-screen" hidden aria-label="Your feed">
+    <header class="deck-head">
+      <span class="mini-mark" aria-hidden="true">Fanlight</span>
+      <div class="head-actions">
+        <button class="icon-text" type="button" id="undo" disabled aria-label="Undo last swipe">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
+        </button>
+        <button class="icon-text" type="button" id="menu-button" aria-expanded="false" aria-controls="menu">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          <span class="sr-only">Menu</span>
+        </button>
+      </div>
+      <div class="menu" id="menu" hidden>
+        <button type="button" id="restart">Start over as someone new</button>
+        <a href="/" id="exit-demo">Exit demo mode</a>
+      </div>
+    </header>
+
+    <div class="learning" id="learning" aria-live="polite">
+      <span class="learning-label">Fanlight thinks you like</span>
+      <ol class="learning-list" id="learning-list"></ol>
+    </div>
+
+    <div class="deck" id="deck">
+      <div class="deck-edge" aria-hidden="true"></div>
+      <div class="deck-edge two" aria-hidden="true"></div>
+      <div class="deck-status" id="deck-status" role="status"></div>
+    </div>
+
+    <nav class="controls" aria-label="Swipe actions">
+      <button type="button" class="round pass" id="btn-pass" aria-label="Not interested (swipe left)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+      <button type="button" class="round skip" id="btn-skip" aria-label="Next story (swipe up)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+      </button>
+      <button type="button" class="round like" id="btn-like" aria-label="Like (swipe right)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
+      </button>
+    </nav>
+    <p class="tally" id="tally" aria-live="polite"></p>
+  </section>
+
+  <!-- First-card hint -->
+  <div class="hint" id="hint" hidden>
+    <div class="hint-card" role="dialog" aria-labelledby="hint-title">
+      <h2 id="hint-title">How it works</h2>
+      <ul>
+        <li><span class="hint-icon like">→</span><span><b>Swipe right</b> to like. You'll see more like it.</span></li>
+        <li><span class="hint-icon pass">←</span><span><b>Swipe left</b> if you're not interested. Fanlight backs off.</span></li>
+        <li><span class="hint-icon skip">↑</span><span><b>Swipe up</b> to move on without a vote.</span></li>
+        <li><span class="hint-icon tap">●</span><span><b>Tap</b> a card to see why it's there and read it.</span></li>
+      </ul>
+      <button class="primary" type="button" id="hint-ok">Got it</button>
+    </div>
+  </div>
+
+  <!-- Story detail -->
+  <div class="sheet-scrim" id="sheet-scrim" hidden></div>
+  <article class="sheet" id="sheet" hidden aria-modal="true" role="dialog" aria-labelledby="sheet-title">
+    <button class="sheet-close" type="button" id="sheet-close" aria-label="Close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+    <div class="sheet-body" id="sheet-body"></div>
+  </article>
+
+  <div class="sr-only" id="announce" aria-live="assertive"></div>
+
+  <template id="card-template">
+    <article class="card" tabindex="-1">
+      <figure class="card-image"><img alt="" draggable="false"></figure>
+      <div class="badges"></div>
+      <div class="card-body">
+        <p class="card-meta"></p>
+        <h2 class="card-title"></h2>
+        <p class="card-summary"></p>
+        <p class="card-why"></p>
+      </div>
+      <span class="stamp stamp-like" aria-hidden="true">Like</span>
+      <span class="stamp stamp-pass" aria-hidden="true">Not for me</span>
+      <span class="stamp stamp-skip" aria-hidden="true">Next</span>
+    </article>
+  </template>
+</body>
+</html>

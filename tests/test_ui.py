@@ -163,3 +163,63 @@ def test_public_live_onboarding(browser, live_server):
     other.wait_for_selector("#reader-dialog[open]")
     assert other.locator("#reader-select option").count() == 0
     assert not errors
+
+
+def test_demo_mode_on_a_phone(browser, server):
+    """Fresh reader, topic picker, then swipes that are logged and change the ranking."""
+    context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.goto(server)
+    page.wait_for_selector(".story")
+    page.click(".demo-switch")
+    page.wait_for_selector("#topics .chip")
+    assert page.locator("#start").is_disabled()
+    page.locator("#topics .chip", has_text="Sports").click()
+    page.click("#start")
+    page.wait_for_selector("#hint:not([hidden])")
+    page.click("#hint-ok")
+    page.wait_for_selector("#deck .card")
+
+    def title() -> str:
+        return page.locator("#deck .card .card-title").inner_text()
+
+    def wait_new(old: str) -> None:
+        page.wait_for_function(
+            "t => { const c = document.querySelector('#deck .card:not(.leaving) .card-title');"
+            " return c && c.textContent !== t; }",
+            arg=old,
+        )
+
+    seen = [title()]
+    box = page.locator("#deck .card").bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 200, y, steps=6)
+    page.mouse.up()  # a drag to the right is a like
+    wait_new(seen[-1])
+    for button in ("#btn-pass", "#btn-skip", "#btn-like"):
+        seen.append(title())
+        page.click(button)
+        wait_new(seen[-1])
+    assert len(set(seen)) == len(seen)  # every card is a new story
+    assert page.locator("#tally").inner_text().startswith("4 seen: 2 liked, 1 not for me, 1 skipped")
+    assert page.locator("#learning-list li").count() >= 1
+    assert page.locator("#deck .card img").evaluate("img => img.complete && img.naturalWidth > 0")
+
+    page.locator("#deck .card").click()  # a tap opens the story
+    page.wait_for_selector("#sheet:not([hidden]) .bar")
+    page.click("#sheet-close")
+    page.click("#undo")
+    page.wait_for_function("t => document.querySelector('#deck .card-title').textContent === t", arg=seen[-1])
+
+    page.goto(server)  # demo mode stays on until it is exited
+    page.wait_for_url("**/demo")
+    page.wait_for_selector("#topics .chip")
+    page.click("#exit-welcome")
+    page.wait_for_selector(".story")
+    assert page.url.rstrip("/") == server
+    assert not errors
+    context.close()
