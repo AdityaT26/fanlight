@@ -42,7 +42,7 @@ h1, h2, h3, p { margin: 0; }
 :lang(hi) { line-height: 1.65; }
 :focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; }
 [hidden] { display: none !important; }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.sr-only { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .screen {
   width: min(100%, 480px);
