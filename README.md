@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/tests-119%20passing-D9B46A" alt="119 tests passing">
+  <img src="https://img.shields.io/badge/tests-135%20passing-D9B46A" alt="135 tests passing">
   <img src="https://img.shields.io/badge/licence-MIT-D9B46A" alt="MIT licence">
   <img src="https://img.shields.io/badge/python-3.10%2B-6B4B94" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/API-FastAPI-6B4B94" alt="FastAPI">
@@ -138,9 +138,25 @@ Open `/demo` on a phone, or tap **Demo mode** at the top of the app. It starts a
 
 Each swipe is logged as an event, and the next card comes from a fresh ranking by the same engine that serves the main feed, with seen stories (and other outlets' copies of them) taken out. The strip at the top shows what the engine currently believes you like. Only stories with an image are dealt. When a feed leaves out the image or the summary, Fanlight reads the article page once when the story arrives and takes the share image and description the publisher declares there. The server proxies and caches images, so publishers never see the reader. **Take a break** switches to popular, fresh stories from categories you do not usually read, ranked on general appeal alone; swipes still count, and one tap brings your own feed back. The main app has the same switch under Tuning. Demo mode stays on for that browser until you choose **Exit demo mode**, and **Start over** hands the phone to the next person with a clean slate.
 
-### Run it on Hugging Face Spaces
+### Run it on Render, free
 
-[`deploy/huggingface`](deploy/huggingface) holds a two-file Space that builds the latest `main` from GitHub and serves live news on a free CPU Space. Create a Docker Space, add those two files, and the app is at `https://<user>-fanlight.hf.space`, with the demo at `/demo`.
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/AdityaT26/fanlight)
+
+[`render.yaml`](render.yaml) deploys Fanlight on Render's free plan with a permanent URL. That plan sleeps after 15 minutes without visitors, wipes the server's disk when it does and gives it a tenth of a CPU, so this setup differs from running it on your own machine in three ways:
+
+- **Readers, events and stories live in MongoDB** (`FANLIGHT_STORE_URI`), so they survive the sleeps. A free MongoDB Atlas cluster is plenty: the 14-day story window keeps the data to a few megabytes.
+- **The server opens its port at once and loads the news behind it** (`FANLIGHT_BACKGROUND_START`). The first visit after a quiet spell shows "waking up" and the demo waits on its own. Allow a minute or two after a sleep, then it runs normally.
+- **Every start fetches fresh news straight away**, so a woken server never serves yesterday's stories.
+
+To set it up:
+
+1. **MongoDB Atlas.** Create a free cluster. Under Database Access add a user with a generated password. Under Network Access allow `0.0.0.0/0`, because Render's free plan has no fixed address. Then Connect > Drivers and copy the `mongodb+srv://...` string with the password filled in.
+2. **Render.** Click the button above, sign in with GitHub, paste the connection string when it asks for `FANLIGHT_STORE_URI` and apply. The first build takes a few minutes.
+3. **Open it** at `https://<service>.onrender.com/demo`. Every push to `main` redeploys.
+
+Without `FANLIGHT_STORE_URI` it falls back to SQLite, which works but starts empty after every sleep. Pinging the server to keep it awake is against the spirit of Render's free plan; for a demo, open the link a couple of minutes early. Running Fanlight on your own machine is unchanged: SQLite on disk, everything loaded before the port opens.
+
+[`deploy/huggingface`](deploy/huggingface) holds a Hugging Face Space as well. Hugging Face now needs a paid plan for Docker Spaces.
 
 ## Quick start
 
@@ -214,6 +230,10 @@ Environment variables, or a `.env` file in the working directory (see [`.env.exa
 | `FANLIGHT_REFRESH_MINUTES` | `15` | Minutes between feed refreshes |
 | `FANLIGHT_RETENTION_DAYS` | `14` | Days of live stories to keep |
 | `FANLIGHT_PUBLIC` | `false` | Browsers only see the readers they created |
+| `FANLIGHT_STORE_URI` | unset | Keep readers, events and stories in MongoDB instead of SQLite (`pip install -e ".[mongo]"`) |
+| `FANLIGHT_STORE_DB` | `fanlight` | Database name for `FANLIGHT_STORE_URI` |
+| `FANLIGHT_BACKGROUND_START` | `false` | Open the port at once and load the news behind it, for hosts that wake the server on the first visit |
+| `FANLIGHT_IMAGE_CACHE_MB` | `96` | Memory for cached story images |
 
 In live mode stories are always ranked against the current time. `FANLIGHT_AS_OF=latest` ranks a static export as if it were the moment of its newest story, so freshness still means something months later.
 
@@ -274,14 +294,15 @@ fanlight/
   ranker.py       signals, fusion, variety re-ranking, discovery slots, reasons
   cohorts.py      k-means reader cohorts with readable labels
   store.py        SQLite readers and event log
+  mongostore.py   the same store on MongoDB, for hosts with no lasting disk
   engine.py       wires it together for the CLI and the API
   evaluation.py   simulated readers and baselines
   images.py       caching image proxy, drawn covers for synthetic stories
   synth.py        synthetic newsroom for tests and --demo
   api.py, cli.py  FastAPI app and command line
   web/static/     the web app and the swipe demo: plain HTML, CSS and JavaScript, fonts self-hosted
-deploy/           Hugging Face Space
-tests/            119 tests: live feeds against a local feed server, browser tests at desktop and phone sizes
+deploy/           Render image (with render.yaml at the root) and a Hugging Face Space
+tests/            135 tests: live feeds against a local feed server, browser tests at desktop and phone sizes
 ```
 
 ## Development

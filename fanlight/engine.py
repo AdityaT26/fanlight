@@ -31,7 +31,7 @@ from .ingest import COLLECTIONS, RawData, build_corpus, load_json_dir, load_mong
 from .live import LiveNews
 from .profiles import Profile, ProfileState, build_state, dataset_profiles, public_id, top_interests
 from .ranker import RankedFeed, RankedItem, Ranker
-from .store import Store
+from .store import Store, open_store
 
 log = logging.getLogger("fanlight")
 
@@ -134,7 +134,7 @@ class Engine:
     ) -> Engine:
         """Build (or load from cache) the engine for the configured data source."""
         settings = settings or Settings.from_env()
-        store = store or Store(settings.db_path)
+        store = store or open_store(settings)
         if demo:
             from .synth import make_raw
 

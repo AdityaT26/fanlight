@@ -1,0 +1,20 @@
+# Render Blueprint: Fanlight on the free plan, with reader data in MongoDB Atlas.
+# Step by step: README, "Run it on Render". The local launcher with a Cloudflare
+# tunnel is unaffected; it keeps using SQLite on your own machine.
+services:
+  - type: web
+    name: fanlight
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./deploy/render/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      # mongodb+srv://USER:PASSWORD@CLUSTER.mongodb.net/ from Atlas (Connect > Drivers).
+      # Render asks for it when the Blueprint is created; it is never stored in the repo.
+      - key: FANLIGHT_STORE_URI
+        sync: false
+      - key: FANLIGHT_STORE_DB
+        value: fanlight

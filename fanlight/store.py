@@ -316,6 +316,16 @@ class Store:
         return {row["action"]: row["n"] for row in rows}
 
 
+def open_store(settings: Any) -> Any:
+    """The store the settings ask for: MongoDB when ``FANLIGHT_STORE_URI`` is set
+    (for hosts whose disk is wiped on restart), otherwise SQLite in the state folder."""
+    if getattr(settings, "store_uri", None):
+        from .mongostore import MongoStore
+
+        return MongoStore(settings.store_uri, settings.store_db)
+    return Store(settings.db_path)
+
+
 def _timestamp(value: Any, default: float) -> float:
     parsed = parse_datetime(value)
     return parsed.timestamp() if parsed else default

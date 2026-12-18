@@ -157,6 +157,13 @@ class Settings:
     retention_days: float = 14.0
     #: Public mode: browsers only see the readers they created.
     public: bool = False
+    #: Keep readers, events and stories in MongoDB instead of SQLite (for hosts
+    #: whose disk does not survive a restart). Unset: SQLite in ``state_dir``.
+    store_uri: str | None = None
+    store_db: str = "fanlight"
+    #: Open the port at once and load the news behind it (for hosts that wake
+    #: the server on the first request). Off: load first, then serve.
+    background_start: bool = False
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None, dotenv: str | Path = ".env") -> Settings:
@@ -173,12 +180,19 @@ class Settings:
             feeds_path=Path(env["FANLIGHT_FEEDS"]) if env.get("FANLIGHT_FEEDS") else None,
             refresh_minutes=float(env.get("FANLIGHT_REFRESH_MINUTES", "15")),
             retention_days=float(env.get("FANLIGHT_RETENTION_DAYS", "14")),
-            public=env.get("FANLIGHT_PUBLIC", "").strip().lower() in ("1", "true", "yes", "on"),
+            public=_flag(env.get("FANLIGHT_PUBLIC")),
+            store_uri=env.get("FANLIGHT_STORE_URI") or None,
+            store_db=env.get("FANLIGHT_STORE_DB", "fanlight"),
+            background_start=_flag(env.get("FANLIGHT_BACKGROUND_START")),
         )
 
     @property
     def db_path(self) -> Path:
         return self.state_dir / "fanlight.db"
+
+
+def _flag(value: str | None) -> bool:
+    return (value or "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def read_dotenv(path: str | Path) -> dict[str, str]:

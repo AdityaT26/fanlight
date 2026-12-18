@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import math
+import os
 import threading
 from collections import OrderedDict
 from html import escape
@@ -23,8 +24,8 @@ from . import __version__
 
 #: Largest image the proxy will pass on.
 MAX_IMAGE_BYTES = 6_000_000
-#: Memory the cache may hold.
-CACHE_BYTES = 96_000_000
+#: Memory the cache may hold (FANLIGHT_IMAGE_CACHE_MB; small hosts set it lower).
+CACHE_BYTES = int(float(os.environ.get("FANLIGHT_IMAGE_CACHE_MB", "96")) * 1_000_000)
 #: Set in tests so the proxy can reach a local server.
 ALLOW_PRIVATE_HOSTS = False
 

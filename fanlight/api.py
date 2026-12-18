@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -54,7 +54,52 @@ class DeckIn(BaseModel):
 DECK_OVERRIDES = {"hide_seen": True, "require_image": True, "diversity": 0.6}
 
 
-def create_app(engine: Engine) -> FastAPI:
+class EngineSlot:
+    """Stands in for the engine while it loads in the background (``background_start``).
+
+    Until :meth:`fill` is called the app answers health checks, serves the static
+    pages, shows a "starting up" page at ``/`` and answers the API with 503 and
+    Retry-After, which the demo page already waits out. After that every
+    attribute comes from the real engine.
+    """
+
+    def __init__(self) -> None:
+        self._engine: Engine | None = None
+        self.error: str | None = None
+
+    def fill(self, engine: Engine) -> None:
+        self._engine = engine
+
+    def fail(self, exc: BaseException) -> None:
+        self.error = f"{type(exc).__name__}: {exc}"
+
+    @property
+    def ready(self) -> bool:
+        return self._engine is not None
+
+    def __getattr__(self, name: str) -> Any:
+        engine = self.__dict__.get("_engine")
+        if engine is None:
+            raise RuntimeError("the engine is still loading")
+        return getattr(engine, name)
+
+
+_STARTING_PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1C1029"><meta http-equiv="refresh" content="4">
+<title>Fanlight is waking up</title>
+<script>try { if (localStorage.getItem("fanlight:demo") === "1") location.replace("/demo"); } catch (e) {}</script>
+<style>
+html, body { height: 100%; margin: 0; background: #1C1029; color: #F1E9F7; }
+body { display: grid; place-items: center; font: 400 1.05rem/1.5 "Jost", "Segoe UI", system-ui, sans-serif; text-align: center; padding: 1.5rem; }
+h1 { font: 400 2.6rem/1 "Limelight", Georgia, serif; color: #D9B46A; margin: 0 0 1rem; }
+p { color: #B9A8CF; max-width: 30ch; margin: 0 auto; }
+</style></head>
+<body><main><h1>Fanlight</h1><p>{message}</p></main></body></html>"""
+
+
+def create_app(engine: Engine | EngineSlot) -> FastAPI:
     app = FastAPI(
         title="Fanlight",
         version=__version__,
@@ -66,6 +111,32 @@ def create_app(engine: Engine) -> FastAPI:
     app.state.engine = engine
     images = ImageProxy()
     app.state.images = images
+
+    if isinstance(engine, EngineSlot):
+
+        @app.middleware("http")
+        async def _starting(request: Request, call_next: Any) -> Response:
+            if engine.ready:
+                return await call_next(request)
+            path = request.url.path
+            if engine.error:
+                message = f"Fanlight could not load the news. {engine.error}"
+            else:
+                message = (
+                    "Waking up and fetching today's news. This takes a minute or two after a quiet spell."
+                )
+            if path == "/healthz":
+                return JSONResponse({"ok": engine.error is None, "ready": False, "articles": 0})
+            if path.startswith("/api/"):
+                return JSONResponse(
+                    {"detail": message, "starting": engine.error is None},
+                    status_code=503,
+                    headers={"Retry-After": "5"},
+                )
+            if path == "/":
+                page = _STARTING_PAGE.replace("{message}", message)
+                return HTMLResponse(page, headers={"Cache-Control": "no-store"})
+            return await call_next(request)  # the demo page and static files work while loading
 
     @app.exception_handler(UnknownReader)
     async def _unknown(_: Request, exc: UnknownReader) -> JSONResponse:

@@ -148,7 +148,9 @@ async function loadMeta() {
       $("#setup-note").textContent = "";
       return;
     } catch {
-      $("#setup-note").textContent = attempt < 2 ? "Connecting to the newsroom…" : "The server is waking up. This can take up to a minute.";
+      $("#setup-note").textContent = attempt < 2
+        ? "Connecting to the newsroom…"
+        : "The server is waking up and fetching today's news. This takes a minute or two after a quiet spell.";
       await sleep(Math.min(1500 + attempt * 500, 4000));
     }
   }

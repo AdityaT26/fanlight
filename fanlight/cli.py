@@ -6,6 +6,7 @@ import argparse
 import json
 import logging
 import sys
+import threading
 from dataclasses import replace
 from pathlib import Path
 
@@ -57,22 +58,55 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
     from .api import create_app
 
-    engine = _engine(args)
-    refresher = None
-    if engine.live is not None:
-        from .live import Refresher
+    refreshers = []
 
-        refresher = Refresher(engine.live, engine.rebuild, engine.settings.refresh_minutes)
-        refresher.start()
+    def start(engine) -> None:
+        if engine.live is not None:
+            from .live import Refresher
+
+            refresher = Refresher(engine.live, engine.rebuild, engine.settings.refresh_minutes)
+            refresher.start()
+            refreshers.append(refresher)
+            print(
+                f"Live news: {len(engine.live.feeds)} feeds, refreshing every "
+                f"{engine.settings.refresh_minutes:g} minutes{', public mode' if engine.settings.public else ''}",
+                flush=True,
+            )
         print(
-            f"Live news: {len(engine.live.feeds)} feeds, refreshing every "
-            f"{engine.settings.refresh_minutes:g} minutes{', public mode' if engine.settings.public else ''}"
+            f"Fanlight {__version__}: {engine.index.size} stories, open http://{args.host}:{args.port}",
+            flush=True,
         )
-    print(f"Fanlight {__version__}: {engine.index.size} stories, open http://{args.host}:{args.port}")
+
+    if _settings(args).background_start:
+        # Hosts that wake the server on the first request (Render's free plan) need the
+        # port open at once: serve a "starting up" state while the news loads behind it.
+        from .api import EngineSlot
+
+        slot = EngineSlot()
+
+        def load() -> None:
+            try:
+                engine = _engine(args)
+            except Exception as exc:  # shown to visitors instead of a dead port
+                slot.fail(exc)
+                raise
+            slot.fill(engine)
+            start(engine)
+
+        threading.Thread(target=load, name="fanlight-load", daemon=True).start()
+        print(
+            f"Fanlight {__version__}: starting on http://{args.host}:{args.port}, loading the news",
+            flush=True,
+        )
+        app = create_app(slot)
+    else:
+        engine = _engine(args)
+        start(engine)
+        app = create_app(engine)
     try:
-        uvicorn.run(create_app(engine), host=args.host, port=args.port, log_level="warning")
+        uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
     finally:
-        if refresher is not None:
+        for refresher in refreshers:
             refresher.stop()
     return 0
 
@@ -80,28 +114,27 @@ def cmd_serve(args: argparse.Namespace) -> int:
 def cmd_fetch(args: argparse.Namespace) -> int:
     from .feeds import load_feeds
     from .live import LiveNews
-    from .store import Store
+    from .store import open_store
 
     settings = _settings(args)
-    live = LiveNews(Store(settings.db_path), load_feeds(settings.feeds_path), settings.retention_days)
+    live = LiveNews(open_store(settings), load_feeds(settings.feeds_path), settings.retention_days)
     report = live.refresh()
     if args.json:
         print(json.dumps(report.as_dict(), indent=2))
     else:
         print(report.summary())
-        print(f"{live.store.live_count()} stories stored in {settings.db_path}")
+        where = f"MongoDB ({settings.store_db})" if settings.store_uri else settings.db_path
+        print(f"{live.store.live_count()} stories stored in {where}")
     return 0 if report.ok else 1
 
 
 def cmd_feeds(args: argparse.Namespace) -> int:
     from .feeds import load_feeds
     from .live import LiveNews
-    from .store import Store
+    from .store import open_store
 
     settings = _settings(args)
-    status = LiveNews(
-        Store(settings.db_path), load_feeds(settings.feeds_path), settings.retention_days
-    ).status()
+    status = LiveNews(open_store(settings), load_feeds(settings.feeds_path), settings.retention_days).status()
     if args.json:
         print(json.dumps(status, indent=2, ensure_ascii=False))
         return 0

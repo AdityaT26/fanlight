@@ -174,6 +174,9 @@ class Refresher(threading.Thread):
         self.rebuilds = 0
 
     def run(self) -> None:
+        # Refresh at once: a server that starts from stored stories (after a restart or a
+        # sleep) would otherwise serve them for a whole interval before fetching anything.
+        self.tick()
         self.add_details()  # stories fetched at startup are served before their pages are read
         while not self._stop.wait(self.interval):
             self.tick()
