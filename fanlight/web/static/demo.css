@@ -94,6 +94,11 @@ html.floating-toolbar { --chrome-bottom: 56px; --deck-gap: max(var(--safe-bottom
 .chips[aria-busy="true"]::after { content: "Loading today's topics"; color: var(--lavender); }
 .form-note { color: var(--rose); font-size: 0.9rem; }
 .form-note:empty { display: none; }
+.wake-note { padding: 1rem 0 0; border-top: 1px solid var(--rule); }
+.wake-note h2 { font-size: 0.95rem; font-weight: 500; color: var(--brass); margin-bottom: 0.35rem; }
+.wake-note p { color: var(--lavender); font-size: 0.92rem; }
+.wake-note .by { margin-top: 0.5rem; color: var(--brass); font-style: italic; }
+.wake-note .by:empty { display: none; }
 /* The start button stays on screen however long the topic list is. */
 .start-bar { padding-top: 0.2rem; }
 

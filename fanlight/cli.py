@@ -82,7 +82,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
         # port open at once: serve a "starting up" state while the news loads behind it.
         from .api import EngineSlot
 
-        slot = EngineSlot()
+        slot = EngineSlot(note=_settings(args).hosting_note)
 
         def load() -> None:
             try:

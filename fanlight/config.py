@@ -164,6 +164,9 @@ class Settings:
     #: Open the port at once and load the news behind it (for hosts that wake
     #: the server on the first request). Off: load first, then serve.
     background_start: bool = False
+    #: A few words from the host shown while the server wakes up (background start
+    #: only), for example why it is slow. A line break separates the signature.
+    hosting_note: str = ""
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None, dotenv: str | Path = ".env") -> Settings:
@@ -184,6 +187,7 @@ class Settings:
             store_uri=env.get("FANLIGHT_STORE_URI") or None,
             store_db=env.get("FANLIGHT_STORE_DB", "fanlight"),
             background_start=_flag(env.get("FANLIGHT_BACKGROUND_START")),
+            hosting_note=env.get("FANLIGHT_HOSTING_NOTE", "").strip(),
         )
 
     @property

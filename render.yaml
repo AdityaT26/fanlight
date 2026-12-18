@@ -18,3 +18,8 @@ services:
         sync: false
       - key: FANLIGHT_STORE_DB
         value: fanlight
+      # Shown while the server wakes up. The last line is the signature.
+      - key: FANLIGHT_HOSTING_NOTE
+        value: |-
+          Fanlight runs on Render's free plan, which puts it to sleep when nobody is reading and gives it a tenth of a CPU once it is awake, so it is slower than it would be on a paid server. I'm a student and that isn't in the budget yet. Thanks for bearing with it.
+          Aditya

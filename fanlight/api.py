@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from html import escape
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -63,9 +64,11 @@ class EngineSlot:
     attribute comes from the real engine.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, note: str = "") -> None:
         self._engine: Engine | None = None
         self.error: str | None = None
+        #: The host's note shown while waking up (``FANLIGHT_HOSTING_NOTE``).
+        self.note = note
 
     def fill(self, engine: Engine) -> None:
         self._engine = engine
@@ -91,12 +94,29 @@ _STARTING_PAGE = """<!doctype html>
 <title>Fanlight is waking up</title>
 <script>try { if (localStorage.getItem("fanlight:demo") === "1") location.replace("/demo"); } catch (e) {}</script>
 <style>
+@font-face { font-family: "Limelight"; src: url("/static/fonts/limelight-latin-400-normal.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Jost"; src: url("/static/fonts/jost-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Jost"; src: url("/static/fonts/jost-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-display: swap; }
 html, body { height: 100%; margin: 0; background: #1C1029; color: #F1E9F7; }
 body { display: grid; place-items: center; font: 400 1.05rem/1.5 "Jost", "Segoe UI", system-ui, sans-serif; text-align: center; padding: 1.5rem; }
 h1 { font: 400 2.6rem/1 "Limelight", Georgia, serif; color: #D9B46A; margin: 0 0 1rem; }
 p { color: #B9A8CF; max-width: 30ch; margin: 0 auto; }
+.note { max-width: 34ch; margin: 2.2rem auto 0; padding-top: 1.4rem; border-top: 1px solid #4B2F6B; text-align: left; }
+.note h2 { font: 500 .95rem/1.3 "Jost", "Segoe UI", system-ui, sans-serif; color: #D9B46A; margin: 0 0 .4rem; }
+.note p { font-size: .92rem; max-width: none; margin: 0; }
+.note .by { margin-top: .6rem; color: #D9B46A; font-style: italic; }
 </style></head>
-<body><main><h1>Fanlight</h1><p>{message}</p></main></body></html>"""
+<body><main><h1>Fanlight</h1><p>{message}</p>{note}</main></body></html>"""
+
+
+def _note_html(note: str) -> str:
+    """The host's note as HTML: the last line, if there are several, is the signature."""
+    if not note:
+        return ""
+    lines = [line.strip() for line in note.strip().splitlines() if line.strip()]
+    body, by = (lines[:-1], lines[-1]) if len(lines) > 1 else (lines, "")
+    signature = f'<p class="by">{escape(by)}</p>' if by else ""
+    return f'<aside class="note"><h2>Why the wait?</h2><p>{escape(" ".join(body))}</p>{signature}</aside>'
 
 
 def create_app(engine: Engine | EngineSlot) -> FastAPI:
@@ -129,12 +149,14 @@ def create_app(engine: Engine | EngineSlot) -> FastAPI:
                 return JSONResponse({"ok": engine.error is None, "ready": False, "articles": 0})
             if path.startswith("/api/"):
                 return JSONResponse(
-                    {"detail": message, "starting": engine.error is None},
+                    {"detail": message, "starting": engine.error is None, "note": engine.note},
                     status_code=503,
                     headers={"Retry-After": "5"},
                 )
             if path == "/":
-                page = _STARTING_PAGE.replace("{message}", message)
+                page = _STARTING_PAGE.replace("{message}", escape(message)).replace(
+                    "{note}", _note_html(engine.note)
+                )
                 return HTMLResponse(page, headers={"Cache-Control": "no-store"})
             return await call_next(request)  # the demo page and static files work while loading
 

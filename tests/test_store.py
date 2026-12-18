@@ -276,6 +276,20 @@ def test_background_start_serves_a_waiting_state_until_the_news_is_in(engine):
     assert "Waking up" not in client.get("/").text
 
 
+def test_hosting_note_shows_only_while_waking(engine):
+    note = "Free plan, so it is slow to wake. I'm a student.\nAditya"
+    slot = EngineSlot(note=note)
+    client = TestClient(create_app(slot))
+    page = client.get("/").text
+    assert "Why the wait?" in page and "I&#x27;m a student." in page and '<p class="by">Aditya</p>' in page
+    assert client.get("/api/meta").json()["note"] == note  # the demo page shows it while it waits
+    slot.fill(engine)
+    assert "Why the wait?" not in client.get("/").text
+    quiet = TestClient(create_app(EngineSlot()))
+    assert "Why the wait?" not in quiet.get("/").text  # no note set, none shown
+    assert Settings.from_env({"FANLIGHT_HOSTING_NOTE": "  hi \n"}).hosting_note == "hi"
+
+
 def test_background_start_reports_a_failed_load(engine):
     slot = EngineSlot()
     slot.fail(RuntimeError("No live stories: none of the 20 feeds returned anything recent."))

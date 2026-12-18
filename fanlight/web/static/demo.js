@@ -61,8 +61,9 @@ async function api(path, options = {}) {
   });
   if (!response.ok) {
     let detail = `${response.status}`;
-    try { detail = (await response.json()).detail || detail; } catch { /* not JSON */ }
-    throw new Error(detail);
+    let body = null;
+    try { body = await response.json(); detail = body.detail || detail; } catch { /* not JSON */ }
+    throw Object.assign(new Error(detail), { body });
   }
   return response.status === 204 ? null : response.json();
 }
@@ -146,14 +147,27 @@ async function loadMeta() {
     try {
       S.meta = await api("/api/meta");
       $("#setup-note").textContent = "";
+      $("#wake-note").hidden = true;
       return;
-    } catch {
+    } catch (error) {
       $("#setup-note").textContent = attempt < 2
         ? "Connecting to the newsroom…"
         : "The server is waking up and fetching today's news. This takes a minute or two after a quiet spell.";
+      showWakeNote(error.body?.note);
       await sleep(Math.min(1500 + attempt * 500, 4000));
     }
   }
+}
+
+/* The host's own words on why waking up is slow (FANLIGHT_HOSTING_NOTE). The last
+   line, when there are several, is the signature. */
+function showWakeNote(note) {
+  if (!note || !$("#wake-note").hidden) return;
+  const lines = note.split("\n").map((line) => line.trim()).filter(Boolean);
+  const by = lines.length > 1 ? lines.pop() : "";
+  $("#wake-note p").textContent = lines.join(" ");
+  $("#wake-note .by").textContent = by;
+  $("#wake-note").hidden = false;
 }
 
 async function start(event) {
