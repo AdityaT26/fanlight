@@ -9,6 +9,11 @@
 </p>
 
 <p align="center">
+  <a href="https://fanlight.onrender.com/demo"><b>Try it live on your phone: fanlight.onrender.com/demo</b></a><br>
+  <sub>Hosted on a free plan that sleeps when idle, so the first visit can take a minute or two to wake up.</sub>
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/tests-136%20passing-D9B46A" alt="136 tests passing">
   <img src="https://img.shields.io/badge/licence-MIT-D9B46A" alt="MIT licence">
   <img src="https://img.shields.io/badge/python-3.10%2B-6B4B94" alt="Python 3.10+">
@@ -152,7 +157,7 @@ To set it up:
 
 1. **MongoDB Atlas.** Create a free cluster. Under Database Access add a user with a generated password. Under Network Access allow `0.0.0.0/0`, because Render's free plan has no fixed address. Then Connect > Drivers and copy the `mongodb+srv://...` string with the password filled in.
 2. **Render.** Click the button above, sign in with GitHub, paste the connection string when it asks for `FANLIGHT_STORE_URI` and apply. The first build takes a few minutes.
-3. **Open it** at `https://<service>.onrender.com/demo`. Every push to `main` redeploys.
+3. **Open it** at `https://<service>.onrender.com/demo` (this repo's own copy runs at [fanlight.onrender.com](https://fanlight.onrender.com/demo)). Every push to `main` redeploys.
 
 Without `FANLIGHT_STORE_URI` it falls back to SQLite, which works but starts empty after every sleep. Pinging the server to keep it awake is against the spirit of Render's free plan; for a demo, open the link a couple of minutes early. Running Fanlight on your own machine is unchanged: SQLite on disk, everything loaded before the port opens.
 
