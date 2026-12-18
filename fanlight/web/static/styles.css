@@ -40,7 +40,12 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+html {
+  -webkit-text-size-adjust: 100%;
+  /* Sizes are in rem, so the type sets the scale: 16px on phones and laptops,
+     about 18px at 1920 wide, 20px at 2560 and 24px on 4K. */
+  font-size: clamp(100%, 0.3125vw + 0.75rem, 162.5%);
+}
 body {
   margin: 0;
   min-height: 100vh;
@@ -93,7 +98,7 @@ p { margin: 0; }
 .demo-switch:hover { border-color: var(--brass); }
 .fan {
   display: block;
-  width: min(560px, 92vw);
+  width: min(35rem, 92vw);
   height: auto;
   margin: 0 auto -2.2rem;
   overflow: visible;
@@ -129,9 +134,9 @@ p { margin: 0; }
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(250px, 300px) minmax(0, 1fr) minmax(240px, 290px);
+  grid-template-columns: minmax(15.5rem, 19rem) minmax(0, 1fr) minmax(15rem, 18rem);
   gap: var(--gap);
-  max-width: 1360px;
+  max-width: 88rem;
   margin: 0 auto;
   padding: calc(var(--gap) + .5rem) var(--gap) 3rem;
   align-items: start;
@@ -428,12 +433,21 @@ input[type="range"]::-moz-range-thumb { width: 11px; height: 11px; background: v
 
 .dock, .scrim { display: none; }
 
+/* Short desktop screens (laptops at 768 or 800 high): a compact masthead, so
+   the feed starts above the fold. */
+@media (min-width: 761px) and (max-height: 900px) {
+  .masthead { padding: .6rem var(--gap) .9rem; }
+  .fan { width: min(22rem, 60vw); margin-bottom: -1.5rem; }
+  .wordmark { font-size: clamp(2.4rem, 5.2vw, 3.6rem); }
+  .edition { margin-top: .4rem; }
+}
+
 /* ------------------------------------------------------------------ */
 /* Tablet: shape moves under the reader panel                          */
 /* ------------------------------------------------------------------ */
 
 @media (max-width: 1120px) {
-  .layout { grid-template-columns: minmax(240px, 290px) minmax(0, 1fr); }
+  .layout { grid-template-columns: minmax(15rem, 18rem) minmax(0, 1fr); }
   .panel-shape { grid-column: 1; grid-row: 2; position: static; max-height: none; }
   .panel-reader { grid-row: 1; }
   .feed-column { grid-column: 2; grid-row: 1 / span 2; }

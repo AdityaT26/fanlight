@@ -311,6 +311,7 @@ function showCard(item) {
   $("#deck .card")?.remove();
   $("#deck").append(card);
   fitCard(card);
+  renderInsight(item);
   bindGestures(card, item);
   setControls(true);
   $("#undo").disabled = S.history.length === 0;
@@ -388,7 +389,8 @@ function bindGestures(card, item) {
     if (!cancelled && Math.hypot(dx, dy) < 8 && elapsed < 400) {
       card.style.transform = "";
       stamps(card, {});
-      openSheet(item);
+      if (wideScreen.matches) $("#insight .read-link")?.click(); // details are already beside the card
+      else openSheet(item);
       return;
     }
     const vx = dx / elapsed, vy = dy / elapsed;
@@ -485,6 +487,12 @@ function renderTally() {
   if (save) parts.push(`${save} saved`);
   $("#tally").textContent = seen ? `${seen} seen: ${parts.join(", ")}` : "";
   $("#saved-count").textContent = S.saved.length ? ` (${S.saved.length})` : "";
+  const toggle = $("#insight .save-toggle");
+  if (toggle && S.current) {
+    const on = S.saved.some((it) => it.id === S.current.id);
+    toggle.setAttribute("aria-pressed", String(on));
+    toggle.textContent = on ? "Saved" : "Save";
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -585,14 +593,17 @@ function renderLearning(reader) {
 
 const SIGNAL_NAMES = { category: "Your topics", tags: "Topic tags", content: "Like what you liked", freshness: "Freshness", source: "Outlet", popularity: "Coverage" };
 
-function openSheet(item) {
+/* A story's details: what it is, how to read or save it, and why it was ranked
+   here. The phone shows them in a sheet on tap; a desktop keeps them in the
+   panel beside the card. */
+function storyDetails(item, { image = true, titleId = null } = {}) {
   const contributions = Object.entries(item.contributions || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
   const top = contributions[0]?.[1] || 1;
-  const body = el("div", {},
-    el("img", { class: "sheet-image", src: item.image_url, alt: "" }),
+  return el("div", {},
+    image ? el("img", { class: "sheet-image", src: item.image_url, alt: "" }) : null,
     el("div", { class: "sheet-inner", lang: item.language === "hindi" ? "hi" : null },
       el("p", { class: "sheet-meta", text: [item.categories[0]?.name, item.source, age(item.age_hours)].filter(Boolean).join(", ") }),
-      el("h2", { id: "sheet-title", text: item.title }),
+      el("h2", { id: titleId, text: item.title }),
       item.summary ? el("p", { class: "sheet-summary", text: item.summary }) : null,
       el("div", { class: "sheet-actions" },
         readLink(item, `Read it at ${item.source || "the publisher"}`, "primary"),
@@ -617,7 +628,18 @@ function openSheet(item) {
       el("p", { class: "sheet-meta", text: `Match ${item.match} of 100. Each bar is that signal's share of the score.` }),
     ),
   );
-  showSheet(body);
+}
+
+function openSheet(item) {
+  showSheet(storyDetails(item, { titleId: "sheet-title" }));
+}
+
+/* Desktop: the details of the card on screen sit beside it, so a click is not needed to see them. */
+const wideScreen = window.matchMedia("(min-width: 900px) and (min-height: 560px)");
+function renderInsight(item) {
+  const panel = $("#insight-body");
+  if (!panel) return;
+  panel.replaceChildren(item ? storyDetails(item, { image: false }) : el("p", { class: "sheet-meta", text: "" }));
 }
 
 function showSheet(content) {
@@ -748,7 +770,10 @@ function wire() {
     if (event.key === "Enter" && event.target.closest("button")) return;
     const keys = { ArrowRight: "like", ArrowLeft: "pass", ArrowUp: "skip", ArrowDown: "skip", s: "save" };
     if (keys[event.key]) { event.preventDefault(); commit(keys[event.key]); }
-    else if (event.key === "Enter" && S.current) openSheet(S.current);
+    else if (event.key === "Enter" && S.current) {
+      if (wideScreen.matches) $("#insight .read-link")?.click();
+      else openSheet(S.current);
+    }
     else if (event.key === "Backspace") undo();
   });
   let wheelLock = 0;

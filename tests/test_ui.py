@@ -308,3 +308,44 @@ def test_phone_panels_close_with_a_pull_and_the_name_field_says_what_it_wants(br
     assert page.locator("#reader-dialog input[name=name]").get_attribute("placeholder") == "Your name"
     assert not errors
     context.close()
+
+
+@pytest.mark.parametrize("size", [(1280, 720), (1920, 1080), (2560, 1440)])
+def test_demo_on_a_desktop_shows_the_story_beside_the_card(browser, server, size):
+    """On a monitor the deck gets a details panel and keys, and nothing scrolls."""
+    width, height = size
+    context = browser.new_context(viewport={"width": width, "height": height})
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.goto(server.rstrip("/") + "/demo")
+    page.locator("#topics .chip", has_text="Sports").click()
+    page.click("#start")
+    page.click("#hint-ok")
+    page.wait_for_selector("#deck .card")
+    assert page.locator("#insight").is_visible()
+
+    def current() -> str:
+        return page.locator("#deck .card:not(.leaving) .card-title").inner_text()
+
+    assert page.locator("#insight h2").inner_text() == current()
+    first = current()
+    page.keyboard.press("ArrowRight")
+    page.wait_for_function(
+        "t => { const c = document.querySelector('#deck .card:not(.leaving) .card-title');"
+        " return c && c.textContent !== t; }",
+        arg=first,
+    )
+    assert page.locator("#insight h2").inner_text() == current()
+    page.keyboard.press("s")
+    assert page.locator("#insight .save-toggle").get_attribute("aria-pressed") == "true"
+
+    sizes = page.evaluate(
+        """() => ({ x: document.documentElement.scrollWidth - innerWidth,
+                    y: document.documentElement.scrollHeight - innerHeight,
+                    font: parseFloat(getComputedStyle(document.documentElement).fontSize) })"""
+    )
+    assert sizes["x"] <= 0 and sizes["y"] <= 0
+    assert sizes["font"] >= 16
+    assert not errors
+    context.close()

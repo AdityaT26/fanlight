@@ -34,6 +34,9 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body { height: 100%; }
+/* Everything is sized in rem, so the type sets the scale: 16px on phones and
+   laptops, growing to about 18px at 1920 wide, 20px at 2560 and 24px on 4K. */
+html { font-size: clamp(100%, 0.3125vw + 0.75rem, 162.5%); }
 html { background: var(--ink); }
 body {
   margin: 0;
@@ -66,7 +69,8 @@ html.floating-toolbar { --chrome-bottom: 56px; --deck-gap: max(var(--safe-bottom
 .welcome {
   display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.9rem;
   /* A glow behind the sunrise that fades out well before the screen edges. */
-  background: radial-gradient(70% 300px at 50% 140px, rgba(58, 32, 88, 0.9), transparent 100%) no-repeat;
+  /* The glow fades out inside the column, so it has no edge on a wide screen. */
+  background: radial-gradient(50% 300px at 50% 140px, rgba(58, 32, 88, 0.9), transparent 100%) no-repeat;
 }
 .sunrise { width: min(62%, 240px); height: auto; margin-top: 0.25rem; }
 .sunrise line { stroke: var(--brass); stroke-linecap: round; }
@@ -135,13 +139,13 @@ html.floating-toolbar { --chrome-bottom: 56px; --deck-gap: max(var(--safe-bottom
 .mini-mark { font: 400 1.6rem/1 var(--deco); color: var(--brass); }
 .head-actions { display: flex; align-items: center; gap: 0.35rem; }
 .icon-text {
-  width: 44px; height: 44px;
+  width: 2.75rem; height: 2.75rem;
   display: grid; place-items: center;
   border: 1px solid var(--rule); border-radius: 50%;
   background: var(--velvet-deep); cursor: pointer;
 }
 .icon-text:disabled { opacity: 0.35; cursor: default; }
-.icon-text svg, .round svg, .sheet-close svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon-text svg, .round svg, .sheet-close svg { width: 1.375rem; height: 1.375rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .menu {
   position: absolute; right: 0; top: calc(100% + 0.4rem); z-index: 30;
   display: flex; flex-direction: column; min-width: 16rem;
@@ -225,19 +229,19 @@ html.floating-toolbar { --chrome-bottom: 56px; --deck-gap: max(var(--safe-bottom
 .controls { display: flex; justify-content: center; align-items: center; gap: clamp(0.9rem, 5vw, 1.5rem); padding-top: 0.4rem; }
 .round {
   display: grid; place-items: center;
-  width: 64px; height: 64px; border-radius: 50%;
+  width: 4rem; height: 4rem; border-radius: 50%;
   background: var(--velvet-deep); border: 2px solid var(--rule); cursor: pointer;
   transition: transform 120ms, border-color 120ms;
 }
 .round:active { transform: scale(0.92); }
-.round svg { width: 28px; height: 28px; }
+.round svg { width: 1.75rem; height: 1.75rem; }
 .round.pass { color: var(--rose); border-color: rgba(240, 139, 168, 0.5); }
 .round.like { color: var(--brass); border-color: rgba(217, 180, 106, 0.6); }
 .round.like svg { fill: currentColor; stroke: none; }
-.round.skip, .round.save { width: 50px; height: 50px; }
+.round.skip, .round.save { width: 3.125rem; height: 3.125rem; }
 .round.skip { color: var(--orchid); }
 .round.save { color: var(--parchment); }
-.round.skip svg, .round.save svg { width: 22px; height: 22px; }
+.round.skip svg, .round.save svg { width: 1.375rem; height: 1.375rem; }
 .round:disabled { opacity: 0.4; }
 .tally { text-align: center; color: var(--lavender); font-size: 0.8rem; min-height: 1.2em; }
 
@@ -278,7 +282,7 @@ html.floating-toolbar { --chrome-bottom: 56px; --deck-gap: max(var(--safe-bottom
 /* The grab handle says the sheet can be pulled down. */
 .sheet-grab { position: sticky; top: 0; z-index: 3; height: 0; display: flex; justify-content: center; }
 .sheet-grab::before { content: ""; width: 40px; height: 5px; margin-top: 8px; border-radius: 3px; background: rgba(241, 233, 247, 0.55); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
-.sheet-close { position: sticky; top: 0.6rem; float: right; margin: 0.6rem 0.6rem 0 0; z-index: 2; width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(28, 16, 41, 0.85); display: grid; place-items: center; cursor: pointer; }
+.sheet-close { position: sticky; top: 0.6rem; float: right; margin: 0.6rem 0.6rem 0 0; z-index: 2; width: 2.75rem; height: 2.75rem; border-radius: 50%; border: 0; background: rgba(28, 16, 41, 0.85); display: grid; place-items: center; cursor: pointer; }
 .sheet-image { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; margin-top: -3.4rem; }
 .sheet-inner { padding: 1rem 1.2rem 0; display: grid; gap: 0.8rem; }
 .sheet h2 { font-weight: 600; font-size: 1.35rem; line-height: 1.3; }
@@ -327,18 +331,18 @@ html.floating-toolbar { --chrome-bottom: 56px; --deck-gap: max(var(--safe-bottom
   .deck-screen { gap: 0.45rem; }
   .card-title { -webkit-line-clamp: 3; }
   .card-summary { -webkit-line-clamp: 2; }
-  .round { width: 58px; height: 58px; }
-  .round.skip, .round.save { width: 46px; height: 46px; }
+  .round { width: 3.625rem; height: 3.625rem; }
+  .round.skip, .round.save { width: 2.875rem; height: 2.875rem; }
   .controls { padding-top: 0.2rem; }
 }
 @media (max-height: 640px) {
   .learning-label, .tally { display: none; }
   .card-body { padding-bottom: 0.8rem; }
-  .round { width: 52px; height: 52px; }
-  .round.skip, .round.save { width: 42px; height: 42px; }
-  .round svg { width: 24px; height: 24px; }
+  .round { width: 3.25rem; height: 3.25rem; }
+  .round.skip, .round.save { width: 2.625rem; height: 2.625rem; }
+  .round svg { width: 1.5rem; height: 1.5rem; }
   .mini-mark { font-size: 1.35rem; }
-  .icon-text { width: 40px; height: 40px; }
+  .icon-text { width: 2.5rem; height: 2.5rem; }
   .wordmark { font-size: 2.4rem; }
   .sunrise { width: min(60%, 220px); }
   .sheet-image { aspect-ratio: 2.2 / 1; }
@@ -353,4 +357,61 @@ html.floating-toolbar { --chrome-bottom: 56px; --deck-gap: max(var(--safe-bottom
 }
 @media (min-width: 700px) {
   .deck-screen { padding-top: 1.5rem; }
+}
+
+/* ------------------------------------------------------------------ */
+/* Desktop: the card on the left, its details beside it               */
+/* ------------------------------------------------------------------ */
+
+.insight { display: none; }
+kbd {
+  display: inline-grid; place-items: center; min-width: 1.9rem; padding: 0.1rem 0.45rem;
+  border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4px;
+  background: var(--velvet-deep); color: var(--parchment); font: 500 0.8rem/1.4 var(--sans);
+}
+
+@media (min-width: 900px) and (min-height: 560px) {
+  .screen.welcome { width: min(100%, 36rem); justify-content: center; }
+  .screen.deck-screen {
+    width: min(100%, 66rem);
+    grid-template-columns: minmax(18rem, 29rem) minmax(18rem, 25rem);
+    /* The card stays card-shaped on tall screens: at most 46rem high (about 1.6 times
+       its width), with the whole stack centred. */
+    grid-template-rows: auto auto minmax(0, 46rem) auto auto;
+    align-content: center;
+    justify-content: center;
+    column-gap: clamp(1.5rem, 3vw, 3rem);
+    row-gap: 0.7rem;
+    padding: 1.4rem 2rem 1.2rem;
+    background: radial-gradient(60% 50% at 35% 45%, rgba(58, 32, 88, 0.55), transparent 100%) no-repeat;
+  }
+  .deck-head, .learning { grid-column: 1 / -1; }
+  .deck { grid-column: 1; grid-row: 3; }
+  .controls { grid-column: 1; grid-row: 4; }
+  .tally { grid-column: 1; grid-row: 5; display: block; }
+  .learning-label { display: inline; }
+
+  .insight {
+    display: flex; flex-direction: column; gap: 1.2rem;
+    grid-column: 2; grid-row: 3 / 6; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+    padding: 1.3rem 1.35rem 1.2rem;
+    background: var(--velvet); border: 1px solid var(--rule); border-radius: 6px;
+    scrollbar-width: thin; scrollbar-color: var(--rule) transparent;
+  }
+  .insight .sheet-inner { padding: 0; gap: 0.75rem; }
+  .insight h2 { font-size: 1.15rem; }
+  .insight .sheet-summary { color: var(--lavender); font-size: 0.95rem; }
+  .insight .sheet-actions .primary { min-height: 2.9rem; font-size: 0.95rem; }
+  .insight .save-toggle { min-height: 2.9rem; }
+  .keys {
+    margin: auto 0 0; padding-top: 1rem; border-top: 1px solid var(--rule);
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem 1rem;
+    color: var(--lavender); font-size: 0.85rem;
+  }
+  .keys div { display: flex; align-items: center; gap: 0.5rem; }
+  .keys dt, .keys dd { margin: 0; }
+
+  /* Sheets and dialogs open as centred panels instead of rising from the bottom. */
+  .hint { place-items: center; }
+  .hint-card { margin-bottom: 0; }
 }
