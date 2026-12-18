@@ -160,8 +160,13 @@ html.floating-toolbar { --chrome-bottom: 56px; --deck-gap: max(var(--safe-bottom
 
 .learning { display: flex; align-items: center; gap: 0.6rem; min-height: 2rem; overflow: hidden; }
 .learning-label { flex: none; font-size: 0.8rem; color: var(--lavender); }
-.learning-list { list-style: none; margin: 0; padding: 0; display: flex; gap: 0.4rem; overflow-x: auto; scrollbar-width: none; }
+.learning-list { flex: 1 1 auto; min-width: 0; list-style: none; margin: 0; padding: 0; display: flex; gap: 0.4rem; overflow-x: auto; scrollbar-width: none; }
 .learning-list::-webkit-scrollbar { display: none; }
+/* When the strip runs under the Reset button, its end fades to show it scrolls. */
+.learning-list.more {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 1.75rem), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 1.75rem), transparent);
+}
 .learning-list li {
   flex: none; display: flex; align-items: center; gap: 0.35rem;
   padding: 0.2rem 0.55rem; border: 1px solid var(--rule); border-radius: 999px;
@@ -173,7 +178,9 @@ html.floating-toolbar { --chrome-bottom: 56px; --deck-gap: max(var(--safe-bottom
 .meter { width: 26px; height: 4px; border-radius: 2px; background: var(--rule); overflow: hidden; }
 .meter i { display: block; height: 100%; background: var(--brass); }
 
-.deck { position: relative; min-height: 0; }
+/* z-index: a card flying off on a swipe passes over the details panel and its
+   buttons (which make layers of their own), never under them. */
+.deck { position: relative; z-index: 2; min-height: 0; }
 .deck-edge, .card {
   position: absolute; inset: 0;
   border-radius: 6px;
@@ -321,6 +328,31 @@ html.floating-toolbar { --chrome-bottom: 56px; --deck-gap: max(var(--safe-bottom
 .break-toggle[aria-pressed="true"] { border-color: var(--orchid); color: var(--orchid); background: rgba(197, 139, 234, 0.12); }
 .on-break .learning-label { color: var(--orchid); }
 
+/* Reset: at the end of the "thinks you like" strip, since that is what it wipes.
+   It lines up with the menu button above it on every screen. */
+.reset-pill {
+  position: relative; flex: none; margin-left: auto;
+  min-height: 2rem; padding: 0 0.75rem; border-radius: 999px; cursor: pointer; white-space: nowrap;
+  border: 1px solid var(--rule); background: var(--velvet-deep); color: var(--lavender); font-size: 0.8rem;
+}
+.reset-pill::before { content: ""; position: absolute; inset: -0.4rem -0.2rem; } /* a 44px tap target */
+.reset-pill:hover { color: var(--parchment); border-color: var(--brass-dim); }
+
+.confirm {
+  width: min(calc(100% - 2rem), 26rem); max-width: none; margin: auto auto calc(var(--deck-gap) + 1rem);
+  padding: 0; border: 1px solid var(--brass-dim); border-radius: 6px; background: var(--velvet); color: var(--parchment);
+}
+.confirm::backdrop { background: rgba(16, 8, 26, 0.72); }
+.confirm-card { padding: 1.3rem 1.2rem 1.2rem; }
+.confirm h2 { font: 400 1.5rem/1.1 var(--deco); color: var(--brass); margin-bottom: 0.7rem; }
+.confirm p { color: var(--lavender); line-height: 1.5; margin-bottom: 1.1rem; }
+.confirm-actions { display: flex; gap: 0.6rem; }
+.confirm-actions > * { flex: 1 1 0; min-height: 3rem; font-size: 0.95rem; }
+.ghost {
+  border: 1px solid var(--brass-dim); border-radius: 4px; background: none; color: var(--brass);
+  font-weight: 500; cursor: pointer;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .card.settling, .card.leaving { transition-duration: 1ms; }
   .card.entering, .sheet { animation: none; }
@@ -350,6 +382,7 @@ html.floating-toolbar { --chrome-bottom: 56px; --deck-gap: max(var(--safe-bottom
 }
 @media (max-width: 370px) {
   .break-toggle { padding: 0 0.6rem; font-size: 0.78rem; }
+  .reset-pill { padding: 0 0.6rem; font-size: 0.75rem; }
   .mini-mark { font-size: 1.4rem; }
 }
 @media (max-width: 350px) {
@@ -413,5 +446,6 @@ kbd {
 
   /* Sheets and dialogs open as centred panels instead of rising from the bottom. */
   .hint { place-items: center; }
+  .confirm { margin: auto; }
   .hint-card { margin-bottom: 0; }
 }

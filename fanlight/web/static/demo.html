@@ -75,7 +75,7 @@
       </div>
       <div class="menu" id="menu" hidden>
         <button type="button" id="open-saved">Saved stories<span id="saved-count"></span></button>
-        <button type="button" id="restart">Start over as someone new</button>
+        <button type="button" id="restart">Reset demo</button>
         <a href="/" id="exit-demo">Exit demo mode</a>
       </div>
     </header>
@@ -83,6 +83,7 @@
     <div class="learning" id="learning" aria-live="polite">
       <span class="learning-label" id="learning-label">Fanlight thinks you like</span>
       <ol class="learning-list" id="learning-list"></ol>
+      <button type="button" class="reset-pill" id="reset" aria-haspopup="dialog">Reset demo</button>
     </div>
 
     <div class="deck" id="deck">
@@ -120,6 +121,18 @@
       </dl>
     </aside>
   </section>
+
+  <!-- Reset, asked once -->
+  <dialog class="confirm" id="reset-dialog" aria-labelledby="reset-title" aria-describedby="reset-text">
+    <form method="dialog" class="confirm-card">
+      <h2 id="reset-title">Reset the demo?</h2>
+      <p id="reset-text">This browser forgets its reader: your topics, swipes and saved stories. You start again from the topic picker, as someone new.</p>
+      <div class="confirm-actions">
+        <button type="submit" value="keep" class="ghost" autofocus>Keep my feed</button>
+        <button type="submit" value="reset" class="primary" id="reset-confirm">Reset demo</button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- First-card hint -->
   <div class="hint" id="hint" hidden>

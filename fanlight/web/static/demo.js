@@ -177,12 +177,12 @@ async function start(event) {
   $("#start").disabled = true;
   $("#start").textContent = "Setting up your feed…";
   try {
-    const reader = await api("/api/readers", {
+    // The server sets a cookie for this reader, so the next visit picks up here.
+    const session = await api("/api/demo/session", {
       method: "POST",
       body: { name: "Demo reader", languages: [...S.languages], categories: [...S.topics] },
     });
-    S.readerId = reader.id;
-    remember(reader.id);
+    S.readerId = session.reader.id;
     $("#welcome").hidden = true;
     $("#deck-screen").hidden = false;
     setStatus("Ranking today's stories for you…");
@@ -197,14 +197,28 @@ async function start(event) {
   }
 }
 
-/* The demo reader is thrown away when the next demo starts. */
-function remember(id) {
-  try { sessionStorage.setItem("fanlight:demo-reader", id); } catch { /* storage off */ }
-}
-function forgetPrevious() {
-  let id = null;
-  try { id = sessionStorage.getItem("fanlight:demo-reader"); sessionStorage.removeItem("fanlight:demo-reader"); } catch { /* storage off */ }
-  if (id) api(`/api/readers/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
+/* A returning browser: the cookie names its reader, so skip the topic picker and
+   deal from where they left off, with their saved stories and counts. */
+async function resume(session) {
+  const reader = session.reader;
+  S.readerId = reader.id;
+  S.languages = new Set(reader.languages);
+  S.topics = new Set(reader.stated);
+  S.saved = session.saved || [];
+  S.tally = { like: 0, pass: 0, skip: 0, save: 0, ...(session.tally || {}) };
+  S.hintSeen = true;
+  renderLearning(reader);
+  renderTally();
+  $("#welcome").hidden = true;
+  $("#deck-screen").hidden = false;
+  setStatus("Welcome back. Picking up where you left off…");
+  announce("Welcome back. Your feed is as you left it.");
+  try {
+    await refill();
+    await advance();
+  } catch (error) {
+    setStatus(`Could not load your feed: ${error.message}. Reload to try again.`);
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -287,7 +301,7 @@ function showEmpty() {
   setControls(false);
   $("#deck-status").replaceChildren(el("div", {},
     el("p", { text: "That's everything new for you right now. Fresh stories arrive every 15 minutes." }),
-    el("button", { type: "button", class: "primary", style: "margin-top:1rem", onclick: restart, text: "Start over" }),
+    el("button", { type: "button", class: "primary", style: "margin-top:1rem", onclick: askReset, text: "Reset demo" }),
   ));
 }
 
@@ -585,6 +599,13 @@ function renderLearning(reader) {
   for (const a of avoided) items.push(el("li", { class: "down", title: "You passed on these" }, a.name));
   list.replaceChildren(...items);
   S.interests = next;
+  markMore();
+}
+
+/* Fade the strip's end while there is more of it to scroll to. */
+function markMore() {
+  const list = $("#learning-list");
+  list.classList.toggle("more", list.scrollLeft + list.clientWidth < list.scrollWidth - 2);
 }
 
 /* ------------------------------------------------------------------ */
@@ -697,11 +718,20 @@ function toggleMenu(open = $("#menu").hidden) {
   $("#menu-button").setAttribute("aria-expanded", String(open));
 }
 
+/* Reset asks first: it deletes the reader for good. */
+function askReset() {
+  toggleMenu(false);
+  const dialog = $("#reset-dialog");
+  if (typeof dialog.showModal !== "function") { restart(); return; } // very old browsers
+  dialog.returnValue = "";
+  dialog.showModal();
+}
+
 async function restart() {
   toggleMenu(false);
-  const old = S.readerId;
-  if (old) api(`/api/readers/${encodeURIComponent(old)}`, { method: "DELETE" }).catch(() => {});
-  try { sessionStorage.removeItem("fanlight:demo-reader"); } catch { /* storage off */ }
+  // Forget this browser's reader on the server, and its cookie.
+  await api("/api/demo/session", { method: "DELETE" }).catch(() => {});
+  S.hintSeen = false;
   Object.assign(S, {
     readerId: null, ranking: [], shown: new Set(), current: null, history: [],
     tally: { like: 0, pass: 0, skip: 0, save: 0 }, saved: [], interests: new Map(), busy: false, seq: S.seq + 1,
@@ -726,10 +756,10 @@ async function restart() {
   window.scrollTo(0, 0);
 }
 
+/* Leaving keeps the reader: opening the demo again picks up where it was. */
 function exitDemo(event) {
   event.preventDefault();
   setFlag(false);
-  if (S.readerId) api(`/api/readers/${encodeURIComponent(S.readerId)}`, { method: "DELETE" }).catch(() => {});
   window.location.href = "/";
 }
 
@@ -745,7 +775,12 @@ function wire() {
   $("#undo").addEventListener("click", undo);
   $("#hint-ok").addEventListener("click", hideHint);
   $("#menu-button").addEventListener("click", () => toggleMenu());
-  $("#restart").addEventListener("click", restart);
+  $("#restart").addEventListener("click", askReset);
+  $("#reset").addEventListener("click", askReset);
+  $("#learning-list").addEventListener("scroll", markMore, { passive: true });
+  $("#reset-dialog").addEventListener("close", () => {
+    if ($("#reset-dialog").returnValue === "reset") restart();
+  });
   $("#exit-demo").addEventListener("click", exitDemo);
   $("#exit-welcome").addEventListener("click", exitDemo);
   $("#sheet-close").addEventListener("click", () => closeSheet());
@@ -757,7 +792,7 @@ function wire() {
   let resizeTimer = null;
   window.addEventListener("resize", () => {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => { const card = $("#deck .card:not(.leaving)"); if (card) fitCard(card); }, 120);
+    resizeTimer = setTimeout(() => { const card = $("#deck .card:not(.leaving)"); if (card) fitCard(card); markMore(); }, 120);
   });
   document.addEventListener("click", (event) => {
     if (!$("#menu").hidden && !event.target.closest("#menu, #menu-button")) toggleMenu(false);
@@ -765,6 +800,7 @@ function wire() {
 
   // Keyboard and mouse wheel, for demos on a laptop.
   document.addEventListener("keydown", (event) => {
+    if ($("#reset-dialog").open) return; // the dialog handles its own keys
     if (event.key === "Escape") { if (!$("#sheet").hidden) closeSheet(); else if (!$("#hint").hidden) hideHint(); else toggleMenu(false); return; }
     if ($("#deck-screen").hidden || !$("#sheet").hidden || !$("#hint").hidden || event.target.closest("input, a")) return;
     if (event.key === "Enter" && event.target.closest("button")) return;
@@ -787,11 +823,14 @@ function wire() {
 
 async function init() {
   setFlag(true); // opening the demo turns demo mode on until it is exited
-  forgetPrevious();
+  try { sessionStorage.removeItem("fanlight:demo-reader"); } catch { /* storage off */ } // pre-cookie versions
   drawSunrise();
   wire();
   await loadMeta();
-  renderSetup();
+  let session = null;
+  try { session = await api("/api/demo/session"); } catch { /* treat as a first visit */ }
+  if (session?.reader) await resume(session);
+  else renderSetup();
 }
 
 init();

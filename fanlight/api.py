@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from html import escape
 from pathlib import Path
@@ -16,6 +17,7 @@ from . import __version__
 from .config import SIGNALS
 from .engine import Engine, UnknownReader
 from .images import ImageError, ImageProxy, cover_svg
+from .session import COOKIE, MAX_AGE, Signer, session_key
 
 log = logging.getLogger("fanlight")
 
@@ -210,6 +212,76 @@ def create_app(engine: Engine | EngineSlot) -> FastAPI:
     @app.delete("/api/readers/{reader_id}", status_code=204)
     def delete_reader(reader_id: str) -> None:
         engine.delete_reader(reader_id)
+
+    # The demo's reader, remembered by a signed cookie ------------------- #
+
+    signer: list[Signer] = []  # made on first use: the key comes from the engine's settings
+
+    def _signer() -> Signer:
+        if not signer:
+            signer.append(Signer(session_key(engine.settings)))
+        return signer[0]
+
+    def _cookie_reader(request: Request) -> str | None:
+        return _signer().unsign(request.cookies.get(COOKIE))
+
+    def _set_cookie(request: Request, response: Response, reader_id: str) -> None:
+        https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").startswith(
+            "https"
+        )
+        response.set_cookie(
+            COOKIE,
+            _signer().sign(reader_id),
+            max_age=MAX_AGE,
+            path="/",
+            httponly=True,
+            samesite="lax",
+            secure=https,
+        )
+
+    def _session_body(reader_id: str) -> dict[str, Any]:
+        return {"reader": engine.describe_reader(reader_id), **engine.deck_state(reader_id)}
+
+    @app.get("/api/demo/session")
+    def demo_session(request: Request, response: Response) -> dict[str, Any]:
+        """The reader this browser was last time, with their saved stories, or
+        ``{"reader": null}`` for a first visit. Each visit renews the cookie."""
+        response.headers["Cache-Control"] = "no-store"
+        reader_id = _cookie_reader(request)
+        if reader_id:
+            try:
+                body = _session_body(reader_id)
+            except UnknownReader:
+                response.delete_cookie(COOKIE, path="/")
+            else:
+                _set_cookie(request, response, reader_id)
+                return body
+        elif COOKIE in request.cookies:
+            response.delete_cookie(COOKIE, path="/")
+        return {"reader": None, "saved": [], "tally": None}
+
+    @app.post("/api/demo/session", status_code=201)
+    def start_demo_session(request: Request, response: Response, body: ReaderIn) -> dict[str, Any]:
+        """A new demo reader for this browser. One it had before is deleted."""
+        old = _cookie_reader(request)
+        profile = engine.create_reader(body.name, body.languages, body.categories)
+        if old and old != profile.id:
+            with contextlib.suppress(UnknownReader, PermissionError):
+                engine.delete_reader(old)
+        _set_cookie(request, response, profile.id)
+        response.headers["Cache-Control"] = "no-store"
+        return _session_body(profile.id)
+
+    @app.delete("/api/demo/session", status_code=204)
+    def end_demo_session(request: Request) -> Response:
+        """Reset the demo: forget this browser's reader and everything it did."""
+        reader_id = _cookie_reader(request)
+        if reader_id:
+            with contextlib.suppress(UnknownReader, PermissionError):
+                engine.delete_reader(reader_id)
+        response = Response(status_code=204)
+        response.delete_cookie(COOKIE, path="/")
+        return response
 
     @app.get("/api/readers/{reader_id}/feed")
     def feed(

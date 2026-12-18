@@ -341,6 +341,35 @@ class Engine:
             "recent": recent,
         }
 
+    @_locked
+    def deck_state(self, reader_id: str) -> dict[str, Any]:
+        """What the swipe deck needs to pick up where a reader left off: their
+        saved stories (newest first) and a count of their swipes."""
+        profile = self.profile(reader_id)
+        votes: dict[str, set[str]] = {}
+        saved: list[str] = []
+        for event in profile.events:
+            if event.article_id not in self.index.position:
+                continue
+            votes.setdefault(event.article_id, set()).add(event.action)
+            if event.action == "save":
+                saved.append(event.article_id)
+        tally = {"like": 0, "pass": 0, "skip": 0, "save": 0}
+        for actions in votes.values():
+            if "like" in actions:
+                tally["like"] += 1
+            elif "hide" in actions:
+                tally["pass"] += 1
+            elif "save" in actions:
+                tally["save"] += 1
+            elif "view" in actions:
+                tally["skip"] += 1
+        newest_first = list(dict.fromkeys(reversed(saved)))
+        return {
+            "saved": [self.article_json(self.index.position[a]) for a in newest_first],
+            "tally": tally,
+        }
+
     # ------------------------------------------------------------------ #
     # Ranking
     # ------------------------------------------------------------------ #

@@ -167,6 +167,10 @@ class Settings:
     #: A few words from the host shown while the server wakes up (background start
     #: only), for example why it is slow. A line break separates the signature.
     hosting_note: str = ""
+    #: Key that signs the demo's cookie. Unset: derived from ``store_uri`` when
+    #: there is one (so it survives restarts on a host with a wiped disk), else a
+    #: random key kept in ``state_dir``.
+    session_secret: str | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None, dotenv: str | Path = ".env") -> Settings:
@@ -188,6 +192,7 @@ class Settings:
             store_db=env.get("FANLIGHT_STORE_DB", "fanlight"),
             background_start=_flag(env.get("FANLIGHT_BACKGROUND_START")),
             hosting_note=env.get("FANLIGHT_HOSTING_NOTE", "").strip(),
+            session_secret=env.get("FANLIGHT_SECRET") or None,
         )
 
     @property

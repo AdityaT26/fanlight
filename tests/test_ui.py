@@ -251,8 +251,27 @@ def test_demo_mode_on_a_phone(browser, server):
     page.click("#break")
     page.wait_for_function("() => document.querySelector('#break').getAttribute('aria-pressed') === 'false'")
 
-    page.goto(server)  # demo mode stays on until it is exited
+    before = page.locator("#tally").inner_text()
+    page.goto(server)  # demo mode stays on, and the cookie brings the same reader back
     page.wait_for_url("**/demo")
+    page.wait_for_selector("#deck .card")
+    assert page.locator("#welcome").is_hidden() and page.locator("#hint").is_hidden()
+    assert page.locator("#learning-list li").count() >= 1
+    assert page.locator("#tally").inner_text() == before
+    reset = page.locator("#reset").bounding_box()
+    menu = page.locator("#menu-button").bounding_box()
+    assert abs((reset["x"] + reset["width"]) - (menu["x"] + menu["width"])) < 1  # right edges line up
+
+    page.click("#reset")  # reset asks first; keeping the feed changes nothing
+    page.wait_for_selector("#reset-dialog[open]")
+    page.get_by_role("button", name="Keep my feed").click()
+    page.wait_for_selector("#reset-dialog", state="hidden")
+    assert page.locator("#deck .card").count() >= 1
+    page.click("#reset")
+    page.click("#reset-confirm")
+    page.wait_for_selector("#topics .chip")
+    assert not [c for c in context.cookies() if c["name"] == "fanlight_demo"]
+    page.reload()  # a reset browser is someone new
     page.wait_for_selector("#topics .chip")
     page.click("#exit-welcome")
     page.wait_for_selector(".story")
